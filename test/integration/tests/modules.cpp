@@ -326,6 +326,16 @@ TEST_F(ZNCTest, CryptModule) {
     ircd2.Write(":user!user@user/test TOPIC #test :" + chanTopicEncrypted);
     QByteArray topicLine;
     client2.ReadUntilAndGet("TOPIC #test :", topicLine);
+
+    // The plaintext is whatever the sender encrypted, and a line break in it
+    // must not become a separate line to the client. This is
+    // "hi\r\n:evil!evil@evil PRIVMSG nick2 :spoofed" encrypted with chanKey.
+    ircd2.Write(
+        ":user!user@user/test PRIVMSG #test :+OK *v6Wn3EinZDCiErdz7XylwLQ/"
+        "0PCI608BIcexl2SBeG49gAbv6hveN7A/a4wxbwupyNqbK4BinhQ=");
+    client2.ReadUntil("PRIVMSG #test :hi");
+    EXPECT_THAT(client2.ReadRemainder().toStdString(),
+                Not(HasSubstr("spoofed")));
 }
 
 TEST_F(ZNCTest, AutoAttachModule) {
