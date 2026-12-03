@@ -190,6 +190,10 @@ class CAutoOpMod : public CModule {
             }
         }
 
+        if (GetNetwork()->IsIRCConnected()) {
+            CheckAllChannels();
+        }
+
         return true;
     }
 
@@ -246,13 +250,7 @@ class CAutoOpMod : public CModule {
     void OnOp2(const CNick* pOpNick, const CNick& Nick, CChan& Channel,
                bool bNoChange) override {
         if (Nick.GetNick() == GetNetwork()->GetIRCNick().GetNick()) {
-            const map<CString, CNick>& msNicks = Channel.GetNicks();
-
-            for (const auto& it : msNicks) {
-                if (!it.second.HasPerm(CChan::Op)) {
-                    CheckAutoOp(it.second, Channel);
-                }
-            }
+            CheckChannel(Channel);
         }
     }
 
@@ -348,6 +346,7 @@ class CAutoOpMod : public CModule {
 
         pUser->AddChans(sChans);
         PutModule(t_f("Channel(s) added to user {1}")(pUser->GetUsername()));
+        CheckAllChannels();
         SetNV(pUser->GetUsername(), pUser->ToString());
     }
 
@@ -391,6 +390,7 @@ class CAutoOpMod : public CModule {
 
         pUser->AddHostmasks(sHostmasks);
         PutModule(t_f("Hostmasks(s) added to user {1}")(pUser->GetUsername()));
+        CheckAllChannels();
         SetNV(pUser->GetUsername(), pUser->ToString());
     }
 
@@ -489,6 +489,7 @@ class CAutoOpMod : public CModule {
         CAutoOpUser* pUser = new CAutoOpUser(sUser, sKey, sHosts, sChans);
         m_msUsers[sUser.AsLower()] = pUser;
         PutModule(t_f("User {1} added with hostmask(s) {2}")(sUser, sHosts));
+        CheckAllChannels();
         return pUser;
     }
 
@@ -597,6 +598,22 @@ class CAutoOpMod : public CModule {
             t_f("WARNING! [{1}] sent a response but did not match any defined "
                 "users.")(Nick.GetHostMask()));
         return false;
+    }
+
+    void CheckChannel(CChan& Channel) {
+        for (const auto& it : Channel.GetNicks()) {
+            if (!it.second.HasPerm(CChan::Op)) {
+                CheckAutoOp(it.second, Channel);
+            }
+        }
+    }
+
+    void CheckAllChannels() {
+        for (CChan* pChan : GetNetwork()->GetChans()) {
+            if (pChan->HasPerm(CChan::Op)) {
+                CheckChannel(*pChan);
+            }
+        }
     }
 
     void ProcessQueue() {

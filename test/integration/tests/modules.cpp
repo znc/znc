@@ -19,6 +19,7 @@
 
 #include "znctest.h"
 
+#include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QSslSocket>
 #include <QTcpServer>
@@ -1410,6 +1411,150 @@ TEST_F(ZNCTest, AutoOpOwnChallenge) {
     ircd.Write(":mallory!bob@bob.example NOTICE nick :!ZNCAO RESPONSE " +
                response(challenge));
     ircd.ReadUntil("MODE #b +o mallory");
+}
+
+TEST_F(ZNCTest, AutoOpNoKeyExistingUser) {
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+
+    client.Write("znc loadmod autoop");
+    client.ReadUntil("Loaded module");
+
+    ircd.Write(":server 001 nick :Hello");
+    ircd.Write(":nick JOIN :#a");
+    ircd.Write(":server 353 nick = #a :@nick");
+    ircd.Write(":server 366 nick #a :End of /NAMES list");
+    ircd.Write(":bob!bob@bob.example JOIN :#a");
+
+    client.Write("PRIVMSG *autoop :AddUser bob *!bob@bob.example __NOKEY__ #a");
+    client.ReadUntil("User bob added");
+
+    ircd.ReadUntil("MODE #a +o bob");
+}
+
+TEST_F(ZNCTest, AutoOpNoKeyOnLoad) {
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+
+    client.Write("znc loadmod autoop");
+    client.ReadUntil("Loaded module");
+    client.Write("PRIVMSG *autoop :AddUser bob *!bob@bob.example __NOKEY__ #a");
+    client.ReadUntil("User bob added");
+
+    client.Write("znc unloadmod autoop");
+    client.ReadUntil("unloaded");
+
+    ircd.Write(":server 001 nick :Hello");
+    ircd.Write(":nick JOIN :#a");
+    ircd.Write(":server 353 nick = #a :@nick");
+    ircd.Write(":server 366 nick #a :End of /NAMES list");
+    ircd.Write(":bob!bob@bob.example JOIN :#a");
+
+    client.Write("znc loadmod autoop");
+    client.ReadUntil("Loaded module");
+
+    ircd.ReadUntil("MODE #a +o bob");
+}
+
+TEST_F(ZNCTest, AutoOpKeyExistingUser) {
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+
+    client.Write("znc loadmod autoop");
+    client.ReadUntil("Loaded module");
+
+    ircd.Write(":server 001 nick :Hello");
+    ircd.Write(":nick JOIN :#a");
+    ircd.Write(":server 353 nick = #a :@nick");
+    ircd.Write(":server 366 nick #a :End of /NAMES list");
+    ircd.Write(":bob!bob@bob.example JOIN :#a");
+
+    client.Write("PRIVMSG *autoop :AddUser bob *!bob@bob.example s3cret #a");
+    client.ReadUntil("User bob added");
+
+    QByteArray challenge;
+    ircd.ReadUntilAndGet("NOTICE bob :!ZNCAO CHALLENGE ", challenge);
+    challenge = challenge.split(' ').last();
+
+    QByteArray response = QCryptographicHash::hash("s3cret::" + challenge,
+                                                   QCryptographicHash::Md5)
+                              .toHex();
+
+    ircd.Write(":bob!bob@bob.example NOTICE nick :!ZNCAO RESPONSE " + response);
+    ircd.ReadUntil("MODE #a +o bob");
+}
+
+TEST_F(ZNCTest, AutoOpNoKeyAddChans) {
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+
+    client.Write("znc loadmod autoop");
+    client.ReadUntil("Loaded module");
+
+    ircd.Write(":server 001 nick :Hello");
+    ircd.Write(":nick JOIN :#a");
+    ircd.Write(":server 353 nick = #a :@nick");
+    ircd.Write(":server 366 nick #a :End of /NAMES list");
+    ircd.Write(":bob!bob@bob.example JOIN :#a");
+
+    client.Write("PRIVMSG *autoop :AddUser bob *!bob@bob.example __NOKEY__");
+    client.ReadUntil("User bob added");
+
+    client.Write("PRIVMSG *autoop :AddChans bob #a");
+    client.ReadUntil("Channel(s) added");
+
+    ircd.ReadUntil("MODE #a +o bob");
+}
+
+TEST_F(ZNCTest, AutoOpNoKeyAddMasks) {
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+
+    client.Write("znc loadmod autoop");
+    client.ReadUntil("Loaded module");
+
+    ircd.Write(":server 001 nick :Hello");
+    ircd.Write(":nick JOIN :#a");
+    ircd.Write(":server 353 nick = #a :@nick");
+    ircd.Write(":server 366 nick #a :End of /NAMES list");
+    ircd.Write(":bob!bob@bob.example JOIN :#a");
+
+    client.Write("PRIVMSG *autoop :AddUser bob *!nomatch@example __NOKEY__ #a");
+    client.ReadUntil("User bob added");
+
+    client.Write("PRIVMSG *autoop :AddMasks bob *!bob@bob.example");
+    client.ReadUntil("Hostmasks(s) added");
+
+    ircd.ReadUntil("MODE #a +o bob");
+}
+
+TEST_F(ZNCTest, AutoOpNoKeyAlreadyOpped) {
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+
+    client.Write("znc loadmod autoop");
+    client.ReadUntil("Loaded module");
+
+    ircd.Write(":server 001 nick :Hello");
+    ircd.Write(":nick JOIN :#a");
+    ircd.Write(":server 353 nick = #a :@nick");
+    ircd.Write(":server 366 nick #a :End of /NAMES list");
+    ircd.Write(":bob!bob@bob.example JOIN :#a");
+    ircd.Write(":oper!op@example MODE #a +o bob");
+    client.ReadUntil(":oper!op@example MODE #a +o bob");
+
+    client.Write("PRIVMSG *autoop :AddUser bob *!bob@bob.example __NOKEY__ #a");
+    client.ReadUntil("User bob added");
+
+    const QByteArray remainder = ircd.ReadRemainder();
+    EXPECT_THAT(remainder.toStdString(), Not(HasSubstr("MODE #a +o bob")));
+    EXPECT_THAT(remainder.toStdString(), Not(HasSubstr("!ZNCAO CHALLENGE")));
 }
 
 TEST_F(ZNCTest, NickServModule) {
