@@ -34,27 +34,38 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import atexit
 
 if sys.version_info < (3, 0):
     class TemporaryDirectory(object):
+        def __init__(self, *, delete=True):
+            self.delete = delete
         def __enter__(self):
             self.name = tempfile.mkdtemp()
             return self.name
         def __exit__(self, *a, **k):
-            shutil.rmtree(self.name)
+            if self.delete:
+                shutil.rmtree(self.name)
     tempfile.TemporaryDirectory = TemporaryDirectory
 
 parser = argparse.ArgumentParser(
         description='Build external ZNC modules and place the results to '
         'current directory. Several modules can be built at once.',
-        epilog='Adjustable environment variables: CXXFLAGS, LDFLAGS, LIBS')
+        epilog='Adjustable environment variables: CXXFLAGS, LDFLAGS, LIBS, TMPDIR (directory must exist)')
 parser.add_argument('-v', '--verbose', action='count', default=0,
         help='use -vvv for more verbosity')
+parser.add_argument('--keep-temp-dirs', action='store_true',
+        help='keep the temporary directories intact when done, to help debug builds; also available via `ZNC_BUILDMOD_KEEP_TEMP_DIRS=1` environment variable')
 parser.add_argument('files', nargs='+', metavar='file.cpp',
         help="path to the module's source file")
 args = parser.parse_args()
 
-with tempfile.TemporaryDirectory() as cmdir:
+keep_temp_dirs = os.getenv('ZNC_BUILDMOD_KEEP_TEMP_DIRS', '0') == '1' or args.keep_temp_dirs
+
+with tempfile.TemporaryDirectory(delete=not keep_temp_dirs) as cmdir:
+    if keep_temp_dirs:
+        atexit.register(print, '__SOURCE_DIR__={}'.format(cmdir))
+
     with open(os.path.join(cmdir, 'CMakeLists.txt'), 'w') as cm:
         print('cmake_minimum_required(VERSION 3.13)', file=cm)
         print('project(ExternalModules LANGUAGES CXX)', file=cm)
@@ -77,7 +88,10 @@ with tempfile.TemporaryDirectory() as cmdir:
         with open(os.path.join(cmdir, 'CMakeLists.txt')) as cm:
             print(cm.read())
 
-    with tempfile.TemporaryDirectory() as build:
+    with tempfile.TemporaryDirectory(delete=not keep_temp_dirs) as build:
+        if keep_temp_dirs:
+            atexit.register(print, '__BINARY_DIR__={}'.format(build))
+
         command = ['cmake', cmdir]
         if args.verbose > 1:
             command.append('--debug-output')
