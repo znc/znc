@@ -326,6 +326,36 @@ TEST_F(ZNCTest, CryptModule) {
     ircd2.Write(":user!user@user/test TOPIC #test :" + chanTopicEncrypted);
     QByteArray topicLine;
     client2.ReadUntilAndGet("TOPIC #test :", topicLine);
+
+    // The plaintext is whatever the sender encrypted, and a line break in it
+    // must not become a separate line to the client. A client can't type a
+    // CR or LF, so this user module puts one into the text of user1's next
+    // channel message; it runs before the network module crypt, which then
+    // encrypts it with chanKey like any other outgoing message.
+    InstallModule("testmod.cpp", R"(
+        #include <znc/Modules.h>
+        class TestModule : public CModule {
+          public:
+            MODCONSTRUCTOR(TestModule) {}
+            EModRet OnUserTextMessage(CTextMessage& Message) override {
+                if (Message.GetText() == "sneaky") {
+                    Message.SetText(
+                        "hi\r\n:evil!evil@evil PRIVMSG nick2 :spoofed");
+                }
+                return CONTINUE;
+            }
+        };
+        USERMODULEDEFS(TestModule, "Test")
+    )");
+    client1.Write("znc loadmod testmod");
+    client1.ReadUntil("Loaded module");
+    client1.Write("PRIVMSG #test :sneaky");
+    QByteArray chanCrlfMsg;
+    ircd1.ReadUntilAndGet("PRIVMSG #test :+OK ", chanCrlfMsg);
+    ircd2.Write(":user!user@user/test " + chanCrlfMsg);
+    client2.ReadUntil("PRIVMSG #test :hi");
+    EXPECT_THAT(client2.ReadRemainder().toStdString(),
+                Not(HasSubstr("spoofed")));
 }
 
 TEST_F(ZNCTest, AutoAttachModule) {

@@ -367,6 +367,16 @@ class CCryptMod : public CModule {
                 sMessage.Decrypt(it->second);
                 sMessage.LeftChomp(8);
                 sMessage = sMessage.c_str();
+                // The decrypted plaintext is attacker-controlled and can hold
+                // any byte. A CR or LF would be written to the client as a
+                // line break and let the remainder be read as a separate,
+                // forged line, so keep only the first line (the c_str() above
+                // already stops the message at an embedded NUL).
+                const CString::size_type uBreak =
+                    sMessage.find_first_of("\r\n");
+                if (uBreak != CString::npos) {
+                    sMessage.resize(uBreak);
+                }
                 Nick.SetNick(NickPrefix() + Nick.GetNick());
             }
         }
