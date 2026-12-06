@@ -284,6 +284,7 @@ class CDCCMod : public CModule {
                 CDir::CheckPathPrefix(GetSavePath(), sMessage.Token(2));
             if (sLocalFile.empty()) {
                 PutModule(t_f("Bad DCC file: {1}")(sMessage.Token(2)));
+                return;
             }
             unsigned long uLongIP = sMessage.Token(3).ToULong();
             unsigned short uPort = sMessage.Token(4).ToUShort();

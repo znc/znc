@@ -435,3 +435,42 @@ TEST_F(ClientTest, NewLoginAttemptInvalidatesPendingOne) {
         spAuth->RefuseLogin("too late");
     }
 }
+
+TEST_F(ClientTest, RefusedSASLAuthzIdStopsTheLogin) {
+    // Records what reached CZNC::AuthUser() and answers nothing, so the only
+    // lines a client sees come from StartSASLPasswordCheck() itself.
+    class CollectingAuthModule : public TestModule {
+      public:
+        EModRet OnLoginAttempt(std::shared_ptr<CAuthBase> Auth) override {
+            vsUsernames.push_back(Auth->GetUsername());
+            return HALT;
+        }
+        VCString vsUsernames;
+    };
+    CollectingAuthModule module;
+    CZNC::Get().GetModules().push_back(&module);
+    struct Unregister {
+        ~Unregister() { CZNC::Get().GetModules().pop_back(); }
+    } unregister;
+
+    // An authcid naming another account than the authzid is refused, and the
+    // refusal has to stop the login it refuses.
+    TestClient refused;
+    refused.StartSASLPasswordCheck("bob", "pass", "user");
+    EXPECT_THAT(
+        refused.vsLines,
+        ElementsAre(":irc.znc.in 904 me :No support for custom AuthzId"));
+    EXPECT_THAT(module.vsUsernames, IsEmpty());
+
+    // PLAIN without an authzid, and an authzid carrying a network, are what
+    // clients actually send and still start a login.
+    TestClient plain;
+    plain.StartSASLPasswordCheck("user", "pass", "user");
+    EXPECT_THAT(plain.vsLines, IsEmpty());
+
+    TestClient network;
+    network.StartSASLPasswordCheck("user/network", "pass", "user/network");
+    EXPECT_THAT(network.vsLines, IsEmpty());
+
+    EXPECT_THAT(module.vsUsernames, ElementsAre("user", "user"));
+}
