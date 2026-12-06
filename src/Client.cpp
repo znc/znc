@@ -391,6 +391,7 @@ void CClient::StartSASLPasswordCheck(const CString& sUser,
     ParseUser(sAuthorizationId);
     if (sUser != m_sUser && sUser != sAuthorizationId) {
         RefuseSASLLogin("No support for custom AuthzId");
+        return;
     }
 
     if (m_spAuth) m_spAuth->Invalidate();
