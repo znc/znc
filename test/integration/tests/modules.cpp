@@ -1719,5 +1719,25 @@ TEST_F(ZNCTest, RouteRepliesJumpNetwork) {
     client2.ReadUntil(":server 311 nick someone");
 }
 
+TEST_F(ZNCTest, Fail2BanBanCommand) {
+    int port = PickPortNumber();
+
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+    client.Write(QStringLiteral("znc addport %1 all all").arg(port).toUtf8());
+    client.ReadUntil(":Port added");
+    client.Write("znc loadmod fail2ban");
+    client.ReadUntil("Loaded module");
+    client.Write("PRIVMSG *fail2ban :Ban 127.0.0.1");
+    client.ReadUntil("Banned: 127.0.0.1");
+
+    QTcpSocket sock;
+    sock.connectToHost("127.0.0.1", port);
+    ASSERT_TRUE(sock.waitForConnected()) << sock.errorString().toStdString();
+    auto client2 = WrapIO(&sock);
+    client2.ReadUntil("ERROR :Closing link");
+}
+
 }  // namespace
 }  // namespace znc_inttest
