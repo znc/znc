@@ -136,7 +136,10 @@ class CFailToBanMod : public CModule {
         sHosts.Split(" ", vsHosts, false, "", "", true, true);
 
         for (const CString& sHost : vsHosts) {
-            Add(sHost, 0);
+            // Start an explicit ban at the limit: OnClientConnect()
+            // and OnLoginAttempt() only block once the counter
+            // reaches it.
+            Add(sHost, m_uiAllowedFailed);
             PutModule(t_f("Banned: {1}")(sHost));
         }
     }
