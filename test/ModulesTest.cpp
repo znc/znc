@@ -447,3 +447,78 @@ TEST_F(ModulesTest, Hooks) {
 
     Modules.clear();
 }
+
+// A module which takes itself out of the module list from inside a hook, the
+// way CModule::Unload() makes CModules::UnloadModule() do it. Dispatch has to
+// carry on with the modules which are still loaded.
+class CUnloadingModule : public CModule {
+  public:
+    CUnloadingModule()
+        : CModule(nullptr, nullptr, nullptr, "unloading", "",
+                  CModInfo::NetworkModule) {}
+
+    void OnPreRehash() override { Remove(); }
+    EModRet OnUserRawMessage(CMessage& Message) override {
+        Remove();
+        return CONTINUE;
+    }
+
+  private:
+    void Remove() {
+        CModules& Modules = CZNC::Get().GetModules();
+        for (CModules::iterator it = Modules.begin(); it != Modules.end();
+             ++it) {
+            if (*it == this) {
+                Modules.erase(it);
+                break;
+            }
+        }
+    }
+};
+
+class CCountingModule : public CModule {
+  public:
+    CCountingModule()
+        : CModule(nullptr, nullptr, nullptr, "counting", "",
+                  CModInfo::NetworkModule) {}
+
+    void OnPreRehash() override { m_uCalls++; }
+    EModRet OnUserRawMessage(CMessage& Message) override {
+        m_uCalls++;
+        return CONTINUE;
+    }
+
+    unsigned int m_uCalls = 0;
+};
+
+TEST_F(ModulesTest, UnloadFromHook) {
+    CModules& Modules = CZNC::Get().GetModules();
+
+    CUnloadingModule UnloadingMod;
+    CCountingModule FirstMod;
+    CCountingModule SecondMod;
+
+    // MODUNLOADCHK
+    Modules.push_back(&UnloadingMod);
+    Modules.push_back(&FirstMod);
+    Modules.push_back(&SecondMod);
+    Modules.OnPreRehash();
+    EXPECT_EQ(Modules.size(), 2u);
+    EXPECT_EQ(FirstMod.m_uCalls, 1u);
+    EXPECT_EQ(SecondMod.m_uCalls, 1u);
+
+    // MODHALTCHK
+    Modules.clear();
+    FirstMod.m_uCalls = 0;
+    SecondMod.m_uCalls = 0;
+    Modules.push_back(&UnloadingMod);
+    Modules.push_back(&FirstMod);
+    Modules.push_back(&SecondMod);
+    CMessage Message(":nick!user@host PRIVMSG #chan :hi");
+    Modules.OnUserRawMessage(Message);
+    EXPECT_EQ(Modules.size(), 2u);
+    EXPECT_EQ(FirstMod.m_uCalls, 1u);
+    EXPECT_EQ(SecondMod.m_uCalls, 1u);
+
+    Modules.clear();
+}
