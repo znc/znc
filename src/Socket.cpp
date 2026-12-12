@@ -376,9 +376,15 @@ void CSockManager::SetTDNSThreadFinished(TDNSTask* task, bool bBind,
                       task->bSSL, sBindhost, task->pcSock);
     } catch (const CString& s) {
         DEBUG(task->sSockName << ", dns resolving error: " << s);
-        task->pcSock->SetSockName(task->sSockName);
-        task->pcSock->SockError(-1, s);
-        delete task->pcSock;
+        if (TakeInFlightDnsSocket(task->pcSock)) {
+            task->pcSock->SetSockName(task->sSockName);
+            task->pcSock->SockError(-1, s);
+            delete task->pcSock;
+        } else {
+            DEBUG("TDNS: Socket [" << task->sSockName
+                                   << "] is deleted already, not reporting "
+                                      "the error to it");
+        }
     }
 
     delete task;
@@ -424,22 +430,26 @@ void CSockManager::Connect(const CString& sHostname, u_short iPort,
 #endif
 }
 
+bool CSockManager::TakeInFlightDnsSocket(Csock* pcSock) {
+    auto it = m_InFlightDnsSockets.find(pcSock);
+    if (it == m_InFlightDnsSockets.end()) {
+        // impossible
+        return true;
+    }
+    const bool bSocketDeletedAlready = it->second;
+    m_InFlightDnsSockets.erase(it);
+    return !bSocketDeletedAlready;
+}
+
 void CSockManager::FinishConnect(const CString& sHostname, u_short iPort,
                                  const CString& sSockName, int iTimeout,
                                  bool bSSL, const CString& sBindHost,
                                  CZNCSock* pcSock) {
-    auto it = m_InFlightDnsSockets.find(pcSock);
-    if (it != m_InFlightDnsSockets.end()) {
-        bool bSocketDeletedAlready = it->second;
-        m_InFlightDnsSockets.erase(it);
-        if (bSocketDeletedAlready) {
-            DEBUG("TDNS: Socket ["
-                  << sSockName
-                  << "] is deleted already, not proceeding with connection");
-            return;
-        }
-    } else {
-        // impossible
+    if (!TakeInFlightDnsSocket(pcSock)) {
+        DEBUG("TDNS: Socket ["
+              << sSockName
+              << "] is deleted already, not proceeding with connection");
+        return;
     }
 
     CSConnection C(sHostname, iPort, iTimeout);
