@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <znc/Socket.h>
 #include <znc/Threads.h>
+#include <znc/znc.h>
 
 #ifdef HAVE_THREADED_DNS
 
@@ -37,13 +38,21 @@ class CTestSock : public CZNCSock {
     bool& m_bGotError;
 };
 
+class SocketTest : public ::testing::Test {
+  protected:
+    // CZNCSock reads the SSL settings off the CZNC instance in its
+    // constructor, so one has to exist for the whole test.
+    SocketTest() { CZNC::CreateInstance(); }
+    ~SocketTest() override { CZNC::DestroyInstance(); }
+};
+
 }  // namespace
 
 // DelSockByAddr() while the DNS of a connect is still in flight means the
 // owner of the socket is gone, e.g. a module which is being unloaded. The
 // socket must not be touched when the resolver reports back, which for a
 // CSocket would mean dereferencing the already freed CModule in ~CSocket().
-TEST(SocketTest, DnsErrorAfterSocketWasRemoved) {
+TEST_F(SocketTest, DnsErrorAfterSocketWasRemoved) {
     bool bDestroyed = false;
     bool bGotError = false;
     CSockManager Manager;
