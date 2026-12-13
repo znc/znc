@@ -1672,25 +1672,12 @@ bool CModules::OnServerCapAvailable(const CString& sCap, const CString& sValue) 
     for (size_t uMod = 0; uMod < size();) {
         CModule* pMod = (*this)[uMod];
         try {
-            CClient* pOldClient = pMod->GetClient();
-            pMod->SetClient(m_pClient);
-            if (m_pUser) {
-                CUser* pOldUser = pMod->GetUser();
-                CIRCNetwork* pOldNetwork = pMod->GetNetwork();
-                pMod->SetUser(m_pUser);
-                pMod->SetNetwork(m_pNetwork);
-                bResult |=
-                    pMod->InternalServerDependentCapsOnServerCap302Available(
-                        sCap, sValue);
-                pMod->SetUser(pOldUser);
-                pMod->SetNetwork(pOldNetwork);
-            } else {
-                // WTF? Is that possible?
-                bResult |=
-                    pMod->InternalServerDependentCapsOnServerCap302Available(
-                        sCap, sValue);
-            }
-            pMod->SetClient(pOldClient);
+            CModCallProtector inside(*pMod);
+            CTemporaryModClient TempClient(*pMod, m_pClient);
+            CTemporaryModUser TempUser(*pMod, m_pUser);
+            CTemporaryModNetwork TempNetwork(*pMod, m_pNetwork);
+            bResult |= pMod->InternalServerDependentCapsOnServerCap302Available(
+                sCap, sValue);
         } catch (const CModule::EModException& e) {
             if (CModule::UNLOAD == e) {
                 UnloadModule(pMod->GetModName());
@@ -1751,25 +1738,12 @@ bool CModules::IsClientCapSupported(CClient* pClient, const CString& sCap,
     for (size_t uMod = 0; uMod < size();) {
         CModule* pMod = (*this)[uMod];
         try {
-            CClient* pOldClient = pMod->GetClient();
-            pMod->SetClient(m_pClient);
-            if (m_pUser) {
-                CUser* pOldUser = pMod->GetUser();
-                CIRCNetwork* pOldNetwork = pMod->GetNetwork();
-                pMod->SetUser(m_pUser);
-                pMod->SetNetwork(m_pNetwork);
-                bResult |=
-                    pMod->InternalServerDependentCapsIsClientCapSupported(
-                        pClient, sCap, bState);
-                pMod->SetUser(pOldUser);
-                pMod->SetNetwork(pOldNetwork);
-            } else {
-                // WTF? Is that possible?
-                bResult |=
-                    pMod->InternalServerDependentCapsIsClientCapSupported(
-                        pClient, sCap, bState);
-            }
-            pMod->SetClient(pOldClient);
+            CModCallProtector inside(*pMod);
+            CTemporaryModClient TempClient(*pMod, m_pClient);
+            CTemporaryModUser TempUser(*pMod, m_pUser);
+            CTemporaryModNetwork TempNetwork(*pMod, m_pNetwork);
+            bResult |= pMod->InternalServerDependentCapsIsClientCapSupported(
+                pClient, sCap, bState);
         } catch (const CModule::EModException& e) {
             if (CModule::UNLOAD == e) {
                 UnloadModule(pMod->GetModName());
