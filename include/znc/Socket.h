@@ -189,6 +189,11 @@ class CSockManager : public TSocketManager<CZNCSock>,
                        const CString& sSockName, int iTimeout, bool bSSL,
                        const CString& sBindHost, CZNCSock* pcSock);
 
+    // Drops the in-flight DNS bookkeeping of pcSock and reports whether the
+    // socket may still be used. It may not when DelSockByAddr() was called
+    // while its DNS was in flight, because its owner is gone by then.
+    bool TakeInFlightDnsSocket(Csock* pcSock);
+
     std::map<Csock*, bool /* deleted */> m_InFlightDnsSockets;
 
 #ifdef HAVE_PTHREAD
