@@ -365,8 +365,12 @@ CString CString::Escape_n(EEscape eFrom, EEscape eTo) const {
 
                 break;
             case ESQL:
-                if (*p != '\\' || iLength < (a + 1)) {
+                if (*p != '\\') {
                     ch = *p;
+                } else if (a + 1 >= iLength) {
+                    // A trailing escape character has nothing to escape, so
+                    // drop it instead of escaping the terminating NUL.
+                    continue;
                 } else {
                     a++;
                     p++;
@@ -388,8 +392,12 @@ CString CString::Escape_n(EEscape eFrom, EEscape eTo) const {
 
                 break;
             case ENAMEDFMT:
-                if (*p != '\\' || iLength < (a + 1)) {
+                if (*p != '\\') {
                     ch = *p;
+                } else if (a + 1 >= iLength) {
+                    // A trailing escape character has nothing to escape, so
+                    // drop it instead of escaping the terminating NUL.
+                    continue;
                 } else {
                     a++;
                     p++;
@@ -425,8 +433,12 @@ CString CString::Escape_n(EEscape eFrom, EEscape eTo) const {
 
                 break;
             case EMSGTAG:
-                if (*p != '\\' || iLength < (a + 1)) {
+                if (*p != '\\') {
                     ch = *p;
+                } else if (a + 1 >= iLength) {
+                    // A trailing escape character has nothing to escape, so
+                    // drop it instead of escaping the terminating NUL.
+                    continue;
                 } else {
                     a++;
                     p++;

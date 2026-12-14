@@ -59,6 +59,15 @@ TEST_F(EscapeTest, Test) {
     // clang-format on
     EXPECT_EQ(CString("a&lt.b&gt;c").Escape_n(CString::EHTML, CString::EASCII),
               "a&lt.b>c");
+    // A lone escape character at the end of a value has nothing to escape.
+    // It is dropped, which is what the IRCv3 message-tags spec asks for, and
+    // not turned into a NUL byte.
+    EXPECT_EQ(CString("abc\\").Escape_n(CString::EMSGTAG, CString::EASCII),
+              "abc");
+    EXPECT_EQ(CString("abc\\").Escape_n(CString::ESQL, CString::EASCII), "abc");
+    EXPECT_EQ(CString("abc\\").Escape_n(CString::ENAMEDFMT, CString::EASCII),
+              "abc");
+    EXPECT_EQ(CString("\\").Escape_n(CString::EMSGTAG, CString::EASCII), "");
 }
 
 TEST(StringTest, Bool) {
