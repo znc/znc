@@ -455,7 +455,7 @@ class CUnloadingModule : public CModule {
   public:
     CUnloadingModule()
         : CModule(nullptr, nullptr, nullptr, "unloading", "",
-                  CModInfo::NetworkModule) {}
+                  CModInfo::GlobalModule) {}
 
     void OnPreRehash() override { Remove(); }
     EModRet OnUserRawMessage(CMessage& Message) override {
@@ -480,7 +480,7 @@ class CCountingModule : public CModule {
   public:
     CCountingModule()
         : CModule(nullptr, nullptr, nullptr, "counting", "",
-                  CModInfo::NetworkModule) {}
+                  CModInfo::GlobalModule) {}
 
     void OnPreRehash() override { m_uCalls++; }
     EModRet OnUserRawMessage(CMessage& Message) override {
