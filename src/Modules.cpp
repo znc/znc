@@ -36,8 +36,16 @@ bool ZNC_NO_NEED_TO_DO_ANYTHING_ON_MODULE_CALL_EXITER;
 #warning "your crap box doesn't define RTLD_LOCAL !?"
 #endif
 
+// A hook may unload its own module through CModule::Unload(), and the
+// handlers below do exactly that. UnloadModule() erases the module from this
+// vector, which invalidates the begin and end iterators a range-for caches:
+// the loop then reads one element past the new end and skips the module that
+// moved into the erased slot, so that module never sees the hook. Walk by
+// index and re-read the element on each step instead, so an erase (or a
+// push_back from LoadModule()) can't be missed.
 #define MODUNLOADCHK(func)                                       \
-    for (CModule* pMod : *this) {                                \
+    for (size_t uMod = 0; uMod < size();) {                      \
+        CModule* pMod = (*this)[uMod];                           \
         try {                                                    \
             CModCallProtector inside(*pMod);                     \
             CTemporaryModClient TempClient(*pMod, m_pClient);    \
@@ -49,11 +57,13 @@ bool ZNC_NO_NEED_TO_DO_ANYTHING_ON_MODULE_CALL_EXITER;
                 UnloadModule(pMod->GetModName());                \
             }                                                    \
         }                                                        \
+        if (uMod < size() && (*this)[uMod] == pMod) ++uMod;      \
     }
 
 #define MODHALTCHK(func)                                         \
     bool bHaltCore = false;                                      \
-    for (CModule* pMod : *this) {                                \
+    for (size_t uMod = 0; uMod < size();) {                      \
+        CModule* pMod = (*this)[uMod];                           \
         try {                                                    \
             CModCallProtector inside(*pMod);                     \
             CModule::EModRet e = CModule::CONTINUE;              \
@@ -74,6 +84,7 @@ bool ZNC_NO_NEED_TO_DO_ANYTHING_ON_MODULE_CALL_EXITER;
                 UnloadModule(pMod->GetModName());                \
             }                                                    \
         }                                                        \
+        if (uMod < size() && (*this)[uMod] == pMod) ++uMod;      \
     }                                                            \
     return bHaltCore;
 
@@ -1250,7 +1261,8 @@ void CModules::UnloadAll() {
 }
 
 bool CModules::OnBoot() {
-    for (CModule* pMod : *this) {
+    for (size_t uMod = 0; uMod < size();) {
+        CModule* pMod = (*this)[uMod];
         try {
             if (!pMod->OnBoot()) {
                 return true;
@@ -1260,6 +1272,7 @@ bool CModules::OnBoot() {
                 UnloadModule(pMod->GetModName());
             }
         }
+        if (uMod < size() && (*this)[uMod] == pMod) ++uMod;
     }
 
     return false;
@@ -1656,7 +1669,8 @@ bool CModules::OnClientDetached() {
 // Why MODHALTCHK works only with functions returning EModRet ? :(
 bool CModules::OnServerCapAvailable(const CString& sCap, const CString& sValue) {
     bool bResult = false;
-    for (CModule* pMod : *this) {
+    for (size_t uMod = 0; uMod < size();) {
+        CModule* pMod = (*this)[uMod];
         try {
             CClient* pOldClient = pMod->GetClient();
             pMod->SetClient(m_pClient);
@@ -1682,6 +1696,7 @@ bool CModules::OnServerCapAvailable(const CString& sCap, const CString& sValue) 
                 UnloadModule(pMod->GetModName());
             }
         }
+        if (uMod < size() && (*this)[uMod] == pMod) ++uMod;
     }
     return bResult;
 }
@@ -1733,7 +1748,8 @@ bool CModules::OnClientCapLs(CClient* pClient, SCString& ssCaps) {
 bool CModules::IsClientCapSupported(CClient* pClient, const CString& sCap,
                                     bool bState) {
     bool bResult = false;
-    for (CModule* pMod : *this) {
+    for (size_t uMod = 0; uMod < size();) {
+        CModule* pMod = (*this)[uMod];
         try {
             CClient* pOldClient = pMod->GetClient();
             pMod->SetClient(m_pClient);
@@ -1759,6 +1775,7 @@ bool CModules::IsClientCapSupported(CClient* pClient, const CString& sCap,
                 UnloadModule(pMod->GetModName());
             }
         }
+        if (uMod < size() && (*this)[uMod] == pMod) ++uMod;
     }
     return bResult;
 }
