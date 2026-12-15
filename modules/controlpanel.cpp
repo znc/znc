@@ -540,8 +540,8 @@ class CAdminMod : public CModule {
                 PutModule(t_s("Access denied!"));
             }
         } else if (sVar == "statusprefix") {
-            if (sVar.find_first_of(" \t\n") == CString::npos) {
-                pUser->SetStatusPrefix(sValue);
+            if (sValue.find_first_of(" \t\n") == CString::npos &&
+                pUser->SetStatusPrefix(sValue)) {
                 PutModule("StatusPrefix = " + sValue);
             } else {
                 PutModule(t_s("That would be a bad idea!"));
