@@ -406,7 +406,8 @@ CClientAuth::CClientAuth(CClient* pClient, const CString& sUsername,
 
 void CClientSASLAuth::RefusedLogin(const CString& sReason) {
     if (m_pClient) {
-        m_pClient->RefuseSASLLogin(sReason);
+        // CAuthBase::RefuseLogin() already called OnFailedLogin()
+        m_pClient->SendSASLLoginRefusal(sReason);
     }
 }
 
@@ -1343,12 +1344,16 @@ void CClient::AbortSASL(const CString& sFullIRCLine) {
 }
 
 void CClient::RefuseSASLLogin(const CString& sReason) {
+    SendSASLLoginRefusal(sReason);
+    _GLOBALMODULECALL(OnFailedLogin("", GetRemoteIP()), nullptr, nullptr, this,
+                      NOTHING);
+}
+
+void CClient::SendSASLLoginRefusal(const CString& sReason) {
     PutClient(":irc.znc.in 904 " + GetNick() + " :" + sReason);
     m_ssPreviouslyFailedSASLMechanisms.insert(m_sSASLMechanism);
     m_sSASLMechanism = "";
     m_sSASLBuffer = "";
-    _GLOBALMODULECALL(OnFailedLogin("", GetRemoteIP()), nullptr, nullptr, this,
-                      NOTHING);
 }
 
 void CClient::AcceptSASLLogin(CUser& User) {

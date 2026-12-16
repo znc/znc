@@ -296,6 +296,10 @@ class CClient : public CIRCSocket {
     bool OnActionMessage(CActionMessage& Message);
     void OnAuthenticateMessage(const CAuthenticateMessage& Message);
     void AbortSASL(const CString& sFullIRCLine);
+    /** Like RefuseSASLLogin(), but without calling OnFailedLogin(): for a
+     * refusal coming from CAuthBase::RefuseLogin(), which already did.
+     */
+    void SendSASLLoginRefusal(const CString& sReason);
     bool IsDuringSASL() const { return !m_sSASLMechanism.empty(); }
 
     /**
@@ -364,6 +368,7 @@ class CClient : public CIRCSocket {
 
     friend class ClientTest;
     friend class CCoreCaps;
+    friend class CClientSASLAuth;
 };
 
 #endif  // !ZNC_CLIENT_H
