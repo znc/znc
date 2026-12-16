@@ -1719,6 +1719,25 @@ TEST_F(ZNCTest, RouteRepliesJumpNetwork) {
     client2.ReadUntil(":server 311 nick someone");
 }
 
+TEST_F(ZNCTest, ControlpanelSetStatusPrefix) {
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+
+    // Invalid prefixes are refused, not reported as set.
+    client.Write("PRIVMSG *controlpanel :Set StatusPrefix $me a b");
+    client.ReadUntil("That would be a bad idea!");
+    client.Write("PRIVMSG *controlpanel :Set StatusPrefix $me toolong");
+    client.ReadUntil("That would be a bad idea!");
+    client.Write("PRIVMSG *controlpanel :Get StatusPrefix");
+    client.ReadUntil("StatusPrefix = *");
+
+    client.Write("PRIVMSG *controlpanel :Set StatusPrefix $me ~");
+    client.ReadUntil("StatusPrefix = ~");
+    client.Write("PRIVMSG ~controlpanel :Get StatusPrefix");
+    client.ReadUntil("StatusPrefix = ~");
+}
+
 TEST_F(ZNCTest, Fail2BanBanCommand) {
     int port = PickPortNumber();
 
