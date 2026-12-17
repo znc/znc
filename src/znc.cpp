@@ -1216,7 +1216,10 @@ bool CZNC::LoadGlobal(CConfig& config, CString& sError) {
     // themselves for the same reason.
     m_sPidFile.clear();
     SetStatusPrefix("");
-    m_sSSLCertFile.clear();
+    // SetZNCPath() points this at <datadir>/znc.pem, which GetPemLocation()
+    // resolves for the listeners; clearing it would leave them with an empty
+    // path rather than the default certificate.
+    SetSSLCertFile(GetZNCPath() + "/znc.pem");
     m_sSSLKeyFile.clear();
     m_sSSLDHParamFile.clear();
     m_sSSLCiphers.clear();

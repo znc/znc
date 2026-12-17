@@ -109,3 +109,22 @@ TEST_F(GlobalConfigResetTest, ValuesInTheConfigStillWin) {
     EXPECT_EQ(123u, CZNC::Get().GetMaxBufferSize());
     EXPECT_EQ(10u, CZNC::Get().GetAnonIPLimit());
 }
+
+// SetZNCPath() gives the certificate a default under the data directory rather
+// than leaving it empty, and the listeners resolve it through
+// GetPemLocation(). Deleting the directive must come back to that default, not
+// to an empty path, which GetPemLocation() would turn into "/".
+TEST_F(GlobalConfigResetTest, CertificateFallsBackToTheDataDirectoryDefault) {
+    const CString sDefaultPem = CZNC::Get().GetZNCPath() + "/znc.pem";
+
+    ASSERT_TRUE(Rehash("SSLCertFile = /tmp/other.pem\n")) << m_sError;
+    EXPECT_EQ("/tmp/other.pem", CZNC::Get().GetSSLCertFile());
+
+    ASSERT_TRUE(Rehash("")) << m_sError;
+    EXPECT_EQ(sDefaultPem, CZNC::Get().GetSSLCertFile());
+    EXPECT_EQ(sDefaultPem, CZNC::Get().GetPemLocation());
+    // The key and DH parameter locations fall back to the certificate's own
+    // path while their own directives are absent.
+    EXPECT_EQ(sDefaultPem, CZNC::Get().GetKeyLocation());
+    EXPECT_EQ(sDefaultPem, CZNC::Get().GetDHParamLocation());
+}
