@@ -592,7 +592,7 @@ CString CDir::CheckPathPrefix(const CString& sPath, const CString& sAdd,
     CString sPrefix = sPath.Replace_n("//", "/").TrimRight_n("/") + "/";
     CString sAbsolutePath = ChangeDir(sPrefix, sAdd, sHomeDir);
 
-    if (!sAbsolutePath.StartsWith(sPrefix)) return "";
+    if (!sAbsolutePath.StartsWith(sPrefix, CString::CaseSensitive)) return "";
     return sAbsolutePath;
 }
 
