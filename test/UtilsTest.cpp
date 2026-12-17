@@ -73,6 +73,25 @@ TEST(FileUtilsTest, CopyReadOnlySource) {
     CFile::Delete(sDst);
 }
 
+// Containment is decided against a real filesystem, so a path that differs from
+// the allowed root only in letter case points somewhere else and must not be
+// accepted as being inside that root.
+TEST(FileUtilsTest, CheckPathPrefixIsCaseSensitive) {
+    const CString sRoot = "/znc/users/bob/moddata/dcc";
+
+    EXPECT_EQ(CDir::CheckPathPrefix(sRoot, "file"),
+              "/znc/users/bob/moddata/dcc/file");
+    EXPECT_EQ(CDir::CheckPathPrefix(sRoot, "/znc/users/bob/moddata/dcc/file"),
+              "/znc/users/bob/moddata/dcc/file");
+
+    EXPECT_EQ(CDir::CheckPathPrefix(sRoot, "/znc/users/Bob/moddata/dcc/file"),
+              "");
+    EXPECT_EQ(CDir::CheckPathPrefix(sRoot, "../../../Bob/moddata/dcc/file"),
+              "");
+    EXPECT_EQ(CDir::CheckPathPrefix(sRoot, "/znc/users/bob/MODDATA/dcc/file"),
+              "");
+}
+
 TEST(IRC32, GetMessageTags) {
     EXPECT_EQ(CUtils::GetMessageTags(""), MCString());
     EXPECT_EQ(CUtils::GetMessageTags(
