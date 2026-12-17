@@ -41,13 +41,17 @@ class GlobalConfigResetTest : public ::testing::Test {
         m_sVersionLine =
             "Version = " + CString(VERSION_MAJOR) + "." + CString(VERSION_MINOR) +
             "\n";
-        m_sCommon = "<Listener listener4>\n"
-                    "\tPort = 16667\n"
-                    "</Listener>\n";
+        // Bind to a Unix socket instead of a TCP port: the load needs one
+        // Listener, and a port would have to be free on the host, which a shared
+        // or restricted CI box cannot promise.
+        m_sCommon = "<Listener listener>\n\tPath = " + m_sConfigFile + ".sock\n</Listener>\n";
         CZNC::Get().ParseConfig(m_sConfigFile, m_sError);
     }
 
-    void TearDown() override { unlink(m_sConfigFile.c_str()); }
+    void TearDown() override {
+        unlink((m_sConfigFile + ".sock").c_str());
+        unlink(m_sConfigFile.c_str());
+    }
 
     // ParseConfig() showed the file once; rewriting it and rehashing is what a
     // live reload does.
