@@ -1207,6 +1207,29 @@ bool CZNC::LoadGlobal(CConfig& config, CString& sError) {
         m_ssServerCapBlacklist.insert(sCap);
     }
 
+    // Reset the scalar global options to the values a fresh CZNC starts with
+    // before reading the ones this config actually sets. Every option below is
+    // read with a plain FindStringEntry, which leaves the member untouched when
+    // the directive is absent, so without this a directive removed from the
+    // config keeps its old runtime value after /znc rehash instead of reverting
+    // to its documented default. The list-valued options above clear
+    // themselves for the same reason.
+    m_sPidFile.clear();
+    SetStatusPrefix("");
+    m_sSSLCertFile.clear();
+    m_sSSLKeyFile.clear();
+    m_sSSLDHParamFile.clear();
+    m_sSSLCiphers.clear();
+    SetSkinName("");
+    SetConnectDelay(5);
+    SetServerThrottle(30);
+    SetAnonIPLimit(10);
+    SetMaxBufferSize(500);
+    SetProtectWebSessions(true);
+    SetHideVersion(false);
+    SetAuthOnlyViaModule(false);
+    SetConfigWriteDelay(0);
+
     CString sVal;
     if (config.FindStringEntry("pidfile", sVal)) m_sPidFile = sVal;
     if (config.FindStringEntry("statusprefix", sVal)) m_sStatusPrefix = sVal;
