@@ -530,6 +530,41 @@ TEST_F(ZNCTest, WebDeleteNeedsPost) {
                 Not(HasSubstr("secretkey")));
 }
 
+// The cert module stores the user's client certificate and its private key
+// in the module's save path, so the pem must not be readable by anyone but
+// the account znc runs as.
+TEST_F(ZNCTest, CertModuleStoresPemPrivately) {
+#ifndef HAVE_LIBSSL
+    GTEST_SKIP() << "SSL is disabled";
+#endif
+
+    int port = PickPortNumber();
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+    client.Write(QStringLiteral("znc addport %1 all all").arg(port).toUtf8());
+    client.ReadUntil(":Port added");
+    client.Write("znc loadmod cert");
+    client.ReadUntil("Loaded module");
+
+    QNetworkRequest request(
+        QUrl(QStringLiteral("http://127.0.0.1:%1/mods/network/test/cert/update")
+                 .arg(port)));
+    request.setRawHeader("Authorization",
+                         "Basic " + QByteArray("user:hunter2").toBase64());
+    HttpPost(request, {{"cert", "-----BEGIN PRIVATE KEY-----\n"}});
+
+    QFile pem(m_dir.path() + "/users/user/networks/test/moddata/cert/user.pem");
+    ASSERT_TRUE(pem.exists());
+    const QFile::Permissions perms = pem.permissions();
+    EXPECT_TRUE(perms.testFlag(QFile::ReadUser));
+    EXPECT_TRUE(perms.testFlag(QFile::WriteUser));
+    EXPECT_FALSE(perms.testFlag(QFile::ReadGroup));
+    EXPECT_FALSE(perms.testFlag(QFile::WriteGroup));
+    EXPECT_FALSE(perms.testFlag(QFile::ReadOther));
+    EXPECT_FALSE(perms.testFlag(QFile::WriteOther));
+}
+
 TEST_F(ZNCTest, WebPagesAllowOnlyNoncedInlineScripts) {
     int port = PickPortNumber();
     auto znc = Run();
