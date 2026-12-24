@@ -523,6 +523,36 @@ TEST_F(ZNCTest, ModpythonCapabilityOnForeignModule) {
                      "Python module");
 }
 
+// https://github.com/znc/znc/issues/1747
+TEST_F(ZNCTest, ModpythonOnShutdownException) {
+#ifndef WANT_PYTHON
+    GTEST_SKIP() << "Modpython is disabled";
+#endif
+    auto znc = Run();
+    znc->CanLeak();
+
+    InstallModule("badshutdown.py", R"(
+        import znc
+
+        class badshutdown(znc.Module):
+            def OnShutdown(self):
+                raise RuntimeError('failed to shut down')
+    )");
+
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+    client.Write("znc loadmod modpython");
+    client.Write("znc loadmod badshutdown");
+    client.ReadUntil("Loaded module badshutdown");
+    client.Write("znc unloadmod badshutdown");
+    client.ReadUntil("Module [badshutdown] unloaded");
+
+    // Leave the module loaded. ZNC should still be able to stop when the test
+    // ends, instead of trying to unload the module forever.
+    client.Write("znc loadmod badshutdown");
+    client.ReadUntil("Loaded module badshutdown");
+}
+
 TEST_F(ZNCTest, ModpythonSaslAuth) {
 #ifndef WANT_PYTHON
     GTEST_SKIP() << "Modpython is disabled";

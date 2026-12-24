@@ -931,7 +931,13 @@ def load_module(modname, args, module_type, user, network, retmsg, modpython):
 def unload_module(module):
     if (module not in _py_modules):
         return False
-    module.OnShutdown()
+    try:
+        module.OnShutdown()
+    except BaseException:
+        # A failure here must not leave the module loaded, otherwise it can
+        # never be unloaded, and ZNC can't stop.
+        print('Module [{0}] got exception in OnShutdown: {1}'.format(
+            module.GetModName(), traceback.format_exc()))
     _py_modules.discard(module)
     cmod = module._cmod
     if module.GetType() == CModInfo.UserModule:
