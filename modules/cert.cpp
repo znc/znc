@@ -79,8 +79,12 @@ class CCertMod : public CModule {
         } else if (sPageName == "update") {
             CFile fPemFile(PemFile());
 
+            // This file holds the user's private key, so don't leave it at
+            // CFile::Open()'s 0644 default. Chmod() on every write so a pem
+            // written by an older version gets tightened as well.
             if (WebSock.IsPost() &&
-                fPemFile.Open(O_WRONLY | O_TRUNC | O_CREAT)) {
+                fPemFile.Open(O_WRONLY | O_TRUNC | O_CREAT, 0600)) {
+                fPemFile.Chmod(0600);
                 fPemFile.Write(WebSock.GetParam("cert", true, ""));
                 fPemFile.Close();
             }
