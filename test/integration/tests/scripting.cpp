@@ -324,6 +324,37 @@ TEST_F(ZNCTest, ModperlVCString) {
     client.ReadUntil(":*test foo");
 }
 
+TEST_F(ZNCTest, ModperlOnShutdownDie) {
+#ifndef WANT_PERL
+    GTEST_SKIP() << "Modperl is disabled";
+#endif
+    auto znc = Run();
+    znc->CanLeak();
+
+    InstallModule("badshutdown.pm", R"(
+        package badshutdown;
+        use base 'ZNC::Module';
+        sub OnShutdown {
+            die 'failed to shut down';
+        }
+
+        1;
+    )");
+
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+    client.Write("znc loadmod modperl");
+    client.Write("znc loadmod badshutdown");
+    client.ReadUntil("Loaded module badshutdown");
+    client.Write("znc unloadmod badshutdown");
+    client.ReadUntil("Module [badshutdown] unloaded");
+
+    // Leave the module loaded. ZNC should still be able to stop when the test
+    // ends, instead of trying to unload the module forever.
+    client.Write("znc loadmod badshutdown");
+    client.ReadUntil("Loaded module badshutdown");
+}
+
 TEST_F(ZNCTest, ModperlNV) {
 #ifndef WANT_PERL
     GTEST_SKIP() << "Modperl is disabled";
