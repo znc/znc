@@ -67,7 +67,10 @@ sub UnloadModule {
 		return 0
 	}
 	@allmods = @newallmods;
-	$pmod->OnShutdown;
+	# A failure here must not leave the module loaded, otherwise it can never be
+	# unloaded, and ZNC can't stop.
+	eval { $pmod->OnShutdown; 1 }
+		or say "Module [" . ref($pmod) . "] died in OnShutdown: $@";
 	my $cmod = $pmod->{_cmod};
 	my $modpath = $cmod->GetModPath;
 	my $modname = $cmod->GetModName;
