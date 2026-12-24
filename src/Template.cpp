@@ -136,7 +136,8 @@ CString CTemplate::ExpandFile(const CString& sFilename, bool bFromInc) {
         }
 
         if (CFile::Exists(sFilePath)) {
-            if (sRoot.empty() || sFilePath.StartsWith(sRoot)) {
+            if (sRoot.empty() ||
+                sFilePath.StartsWith(sRoot, CString::CaseSensitive)) {
                 DEBUG("    Found  [" + sFilePath + "]");
                 return sFilePath;
             } else {
