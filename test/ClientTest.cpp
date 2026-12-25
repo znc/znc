@@ -474,3 +474,45 @@ TEST_F(ClientTest, RefusedSASLAuthzIdStopsTheLogin) {
 
     EXPECT_THAT(module.vsUsernames, ElementsAre("user", "user"));
 }
+
+TEST_F(ClientTest, RefusedLoginIsCountedOnce) {
+    // Refuses every login like a wrong password would, and counts how often
+    // modules like fail2ban hear about a failed login.
+    class RefusingAuthModule : public TestModule {
+      public:
+        EModRet OnLoginAttempt(std::shared_ptr<CAuthBase> Auth) override {
+            Auth->RefuseLogin("Invalid Password");
+            return HALT;
+        }
+        void OnFailedLogin(const CString& sUsername,
+                           const CString& sRemoteIP) override {
+            vsFailedLogins.push_back(sUsername);
+        }
+        VCString vsFailedLogins;
+    };
+    RefusingAuthModule module;
+    CZNC::Get().GetModules().push_back(&module);
+    struct Unregister {
+        ~Unregister() { CZNC::Get().GetModules().pop_back(); }
+    } unregister;
+
+    TestClient sasl;
+    sasl.StartSASLPasswordCheck("user", "pass", "user");
+    EXPECT_THAT(sasl.vsLines,
+                ElementsAre(":irc.znc.in 904 me :Invalid Password"));
+    EXPECT_THAT(module.vsFailedLogins, ElementsAre("user"));
+
+    module.vsFailedLogins.clear();
+    TestClient* pPass = new TestClient;
+    pPass->ReadLine("NICK me");
+    pPass->ReadLine("USER user 0 * :user");
+    pPass->ReadLine("PASS user:pass");
+    delete pPass;
+    EXPECT_THAT(module.vsFailedLogins, ElementsAre("user"));
+
+    // Mechanisms like EXTERNAL refuse directly and are counted once, too.
+    module.vsFailedLogins.clear();
+    TestClient external;
+    external.RefuseSASLLogin("Client cert not recognized");
+    EXPECT_THAT(module.vsFailedLogins, ElementsAre(""));
+}
