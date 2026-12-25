@@ -1477,6 +1477,52 @@ TEST_F(ZNCTest, AutoOpOwnChallenge) {
     ircd.ReadUntil("MODE #b +o mallory");
 }
 
+TEST_F(ZNCTest, AutoOpAndAutoVoiceOnNickChange) {
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+
+    client.Write("znc loadmod autoop");
+    client.ReadUntil("Loaded module");
+    client.Write("znc loadmod autovoice");
+    client.ReadUntil("Loaded module");
+    client.Write(
+        "PRIVMSG *autoop :AddUser bob bob!*@bob.example __NOKEY__ #a #c");
+    client.ReadUntil("User bob added");
+    client.Write(
+        "PRIVMSG *autoop :AddUser dave *!*@dave.example __NOKEY__ #a");
+    client.ReadUntil("User dave added");
+    client.Write("PRIVMSG *autovoice :AddUser carol carol!*@carol.example #a");
+    client.ReadUntil("User carol added");
+
+    ircd.Write(":server 001 nick :Hello");
+    ircd.Write(":nick JOIN :#a");
+    ircd.Write(":server 353 nick = #a :@nick bob_ carol_ dave");
+    ircd.Write(":server 366 nick #a :End of /NAMES list");
+    ircd.Write(":nick JOIN :#b");
+    ircd.Write(":server 353 nick = #b :@nick bob_ carol_");
+    ircd.Write(":server 366 nick #b :End of /NAMES list");
+    ircd.Write(":nick JOIN :#c");
+    ircd.Write(":server 353 nick = #c :nick bob_");
+    ircd.Write(":server 366 nick #c :End of /NAMES list");
+
+    // The host matches, but the nick only does after the change
+    ircd.Write(":bob_!bob@bob.example NICK :bob");
+    ircd.ReadUntil("MODE #a +o bob");
+    ircd.Write(":carol_!carol@carol.example NICK :carol");
+    ircd.ReadUntil("MODE #a +v carol");
+
+    // Already opped
+    ircd.Write(":nick!nick@nick.example MODE #a +o bob");
+    ircd.Write(":bob!bob@bob.example NICK :bob_");
+    ircd.Write(":bob_!bob@bob.example NICK :bob");
+    // Matched before the change too, so it was left without op on purpose
+    ircd.Write(":dave!dave@dave.example NICK :david");
+    // Nobody is opped in #b, which isn't in the lists, and in #c, where we
+    // aren't an op ourselves
+    ASSERT_THAT(ircd.ReadRemainder().toStdString(), Not(HasSubstr("MODE")));
+}
+
 TEST_F(ZNCTest, NickServModule) {
     auto znc = Run();
     auto ircd = ConnectIRCd();
