@@ -530,6 +530,51 @@ TEST_F(ZNCTest, WebDeleteNeedsPost) {
                 Not(HasSubstr("secretkey")));
 }
 
+// A user with DenyLoadMod must not unload network modules through the
+// webadmin edit-network form. The module checkboxes are disabled for such
+// users, so the form submits no loadmod parameters; that must not be
+// interpreted as "unload everything".
+TEST_F(ZNCTest, WebAdminDenyLoadModKeepsNetworkModules) {
+    int port = PickPortNumber();
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+    client.Write(QStringLiteral("znc addport %1 all all").arg(port).toUtf8());
+    client.ReadUntil(":Port added");
+    client.Write("PRIVMSG *controlpanel :CloneUser user user2");
+    client.ReadUntil("User user2 added!");
+    client.Write("PRIVMSG *controlpanel :Set Admin user2 false");
+    client.ReadUntil("Admin = false");
+    client.Write("PRIVMSG *controlpanel :LoadNetModule user2 test log");
+    client.ReadUntil("Loaded module");
+    client.Write("PRIVMSG *controlpanel :Set DenyLoadMod user2 true");
+    client.ReadUntil("DenyLoadMod = true");
+
+    auto url = [&](const QString& path) {
+        QNetworkRequest request(
+            QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(port).arg(path)));
+        request.setRawHeader(
+            "Authorization",
+            "Basic " + QByteArray("user2:hunter2").toBase64());
+        return request;
+    };
+    const QString sEditNetwork =
+        "/mods/global/webadmin/editnetwork?user=user2&network=test";
+    const std::string sLogChecked = "value=\"log\" checked";
+    EXPECT_THAT(HttpGet(url(sEditNetwork))->readAll().toStdString(),
+                HasSubstr(sLogChecked));
+
+    // Submit the form the way the browser does for a DenyLoadMod user:
+    // the disabled checkboxes contribute no loadmod parameter.
+    HttpPost(url("/mods/global/webadmin/editnetwork"),
+             {{"user", "user2"},
+              {"network", "test"},
+              {"submitted", "1"},
+              {"name", "test"}});
+    EXPECT_THAT(HttpGet(url(sEditNetwork))->readAll().toStdString(),
+                HasSubstr(sLogChecked));
+}
+
 // The cert module stores the user's client certificate and its private key
 // in the module's save path, so the pem must not be readable by anyone but
 // the account znc runs as.
