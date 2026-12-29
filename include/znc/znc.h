@@ -267,6 +267,8 @@ class CZNC : private CCoreTranslationMixin {
     static void DumpConfig(const CConfig* Config);
 
   private:
+    void ResetGlobalOptions();
+
     static CString FormatBindError();
 
     CFile* InitPidFile();

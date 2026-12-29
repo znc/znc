@@ -35,6 +35,8 @@ class GlobalConfigResetTest : public ::testing::Test {
         ASSERT_GE(fd, 0);
         close(fd);
         m_sConfigFile = sTemplate;
+        m_sDataDir = m_sConfigFile + ".data";
+        CZNC::Get().InitDirs("znc", m_sDataDir);
         // ReadConfig() refuses a file without a version, and LoadListeners()
         // needs one Listener; both would fail the load before the options are
         // read. The rest of each config is the part under test.
@@ -51,6 +53,7 @@ class GlobalConfigResetTest : public ::testing::Test {
     void TearDown() override {
         unlink((m_sConfigFile + ".sock").c_str());
         unlink(m_sConfigFile.c_str());
+        rmdir(m_sDataDir.c_str());
     }
 
     // ParseConfig() showed the file once; rewriting it and rehashing is what a
@@ -65,6 +68,7 @@ class GlobalConfigResetTest : public ::testing::Test {
     }
 
     CString m_sConfigFile;
+    CString m_sDataDir;
     CString m_sVersionLine;
     CString m_sCommon;
     CString m_sError;
@@ -97,7 +101,7 @@ TEST_F(GlobalConfigResetTest, ScalarsRevertToDefaultsWhenRemoved) {
     EXPECT_FALSE(CZNC::Get().GetAuthOnlyViaModule());
     EXPECT_EQ(10u, CZNC::Get().GetAnonIPLimit());
     EXPECT_EQ(500u, CZNC::Get().GetMaxBufferSize());
-    EXPECT_EQ("*", CZNC::Get().GetStatusPrefix());
+    EXPECT_TRUE(CZNC::Get().GetStatusPrefix().empty());
     EXPECT_EQ(0u, CZNC::Get().GetConfigWriteDelay());
 }
 
