@@ -523,7 +523,12 @@ CString CUtils::FormatTime(time_t t, const CString& sFormat,
         cctz::load_time_zone(sTimezone, &tz);
     }
 
-    return cctz::format(sFormat, std::chrono::system_clock::from_time_t(t), tz);
+    // Format from a second-resolution time_point instead of
+    // system_clock::from_time_t(): that scales t up to
+    // system_clock::duration, which is nanoseconds on glibc and tops out
+    // at 2262-04-11, so a later timestamp wrapped round into the past.
+    return cctz::format(sFormat,
+                        cctz::time_point<cctz::seconds>(cctz::seconds(t)), tz);
 }
 
 CString CUtils::FormatTime(const timeval& tv, const CString& sFormat,
@@ -589,8 +594,11 @@ CString CUtils::FormatTime(const timeval& tv, const CString& sFormat,
 
 CString CUtils::FormatServerTime(const timeval& tv) {
     using namespace std::chrono;
-    system_clock::time_point time{duration_cast<system_clock::duration>(
-        seconds(tv.tv_sec) + microseconds(tv.tv_usec))};
+    // A timeval only carries microseconds, so keep the time_point at that
+    // resolution; widening it to system_clock::duration overflows signed
+    // int64 wherever that duration is nanoseconds.
+    cctz::time_point<microseconds> time{seconds(tv.tv_sec) +
+                                        microseconds(tv.tv_usec)};
     return cctz::format("%Y-%m-%dT%H:%M:%E3SZ", time, cctz::utc_time_zone());
 }
 
@@ -606,12 +614,16 @@ timeval CUtils::ParseServerTime(const CString& sTime) {
     if (sYear.length() > 5) {
         return tv;
     }
-    system_clock::time_point tp;
+    // Parse into a microsecond time_point, not system_clock's own: cctz
+    // scales the seconds it parsed up to the time_point's resolution
+    // without checking that multiplication, and on glibc that resolution
+    // is nanoseconds, so @time=9999-12-31T23:59:59.999Z came back as 1816.
+    cctz::time_point<microseconds> tp;
     if (!cctz::parse("%Y-%m-%dT%H:%M:%E*SZ", sTime, cctz::utc_time_zone(),
                      &tp)) {
         return tv;
     }
-    microseconds usec = duration_cast<microseconds>(tp.time_since_epoch());
+    microseconds usec = tp.time_since_epoch();
     tv.tv_sec = usec.count() / 1000000;
     tv.tv_usec = usec.count() % 1000000;
     return tv;
