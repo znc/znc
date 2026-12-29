@@ -62,6 +62,7 @@ add_executable(unittest_bin EXCLUDE_FROM_ALL
 	"MessageTest.cpp" "ModulesTest.cpp" "IRCSockTest.cpp" "QueryTest.cpp"
 	"StringTest.cpp" "ConfigTest.cpp" "BufferTest.cpp" "UtilsTest.cpp"
 	"UserTest.cpp" "DebugTest.cpp" "HTTPSockTest.cpp"
+	"GlobalConfigResetTest.cpp"
 	"SocketTest.cpp")
 target_link_libraries(unittest_bin PRIVATE znclib)
 target_include_directories(unittest_bin PRIVATE

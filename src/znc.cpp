@@ -44,23 +44,23 @@ CZNC::CZNC()
       m_sCurPath(""),
       m_sZNCPath(""),
       m_sConfigFile(""),
-      m_sSkinName(""),
-      m_sStatusPrefix(""),
-      m_sPidFile(""),
-      m_sSSLCertFile(""),
-      m_sSSLKeyFile(""),
-      m_sSSLDHParamFile(""),
-      m_sSSLCiphers(""),
-      m_sSSLProtocols(""),
+      m_sSkinName(),
+      m_sStatusPrefix(),
+      m_sPidFile(),
+      m_sSSLCertFile(),
+      m_sSSLKeyFile(),
+      m_sSSLDHParamFile(),
+      m_sSSLCiphers(),
+      m_sSSLProtocols(),
       m_vsBindHosts(),
       m_vsTrustedProxies(),
       m_vsMotd(),
       m_ssClientCapBlacklist(),
       m_ssServerCapBlacklist(),
       m_pLockFile(nullptr),
-      m_uiConnectDelay(5),
-      m_uiAnonIPLimit(10),
-      m_uiMaxBufferSize(500),
+      m_uiConnectDelay(),
+      m_uiAnonIPLimit(),
+      m_uiMaxBufferSize(),
       m_uDisabledSSLProtocols(Csock::EDP_SSL | Csock::EDP_TLSv1 |
                               Csock::EDP_TLSv1_1),
       m_pModules(new CModules),
@@ -71,17 +71,17 @@ CZNC::CZNC()
       m_uiConnectPaused(0),
       m_uiForceEncoding(0),
       m_sConnectThrottle(),
-      m_bProtectWebSessions(true),
-      m_bHideVersion(false),
-      m_bAuthOnlyViaModule(false),
+      m_bProtectWebSessions(),
+      m_bHideVersion(),
+      m_bAuthOnlyViaModule(),
       m_Translation("znc"),
-      m_uiConfigWriteDelay(0),
+      m_uiConfigWriteDelay(),
       m_pConfigTimer(nullptr) {
     if (!InitCsocket()) {
         CUtils::PrintError("Could not initialize Csocket!");
         exit(-1);
     }
-    m_sConnectThrottle.SetTTL(30000);
+    ResetGlobalOptions();
 }
 
 CZNC::~CZNC() {
@@ -1003,6 +1003,27 @@ bool CZNC::ParseConfig(const CString& sConfig, CString& sError) {
     return true;
 }
 
+void CZNC::ResetGlobalOptions() {
+    // Keep the defaults in one place. LoadGlobal() calls this before reading a
+    // fresh config so removing a directive during /znc rehash has the same
+    // effect as starting with that config.
+    m_sSkinName.clear();
+    m_sStatusPrefix.clear();
+    m_sPidFile.clear();
+    m_sSSLCertFile = m_sZNCPath.empty() ? CString() : m_sZNCPath + "/znc.pem";
+    m_sSSLKeyFile.clear();
+    m_sSSLDHParamFile.clear();
+    m_sSSLCiphers.clear();
+    SetConnectDelay(5);
+    SetServerThrottle(30);
+    SetAnonIPLimit(10);
+    SetMaxBufferSize(500);
+    SetProtectWebSessions(true);
+    SetHideVersion(false);
+    SetAuthOnlyViaModule(false);
+    SetConfigWriteDelay(0);
+}
+
 bool CZNC::ReadConfig(CConfig& config, CString& sError) {
     sError.clear();
 
@@ -1206,6 +1227,11 @@ bool CZNC::LoadGlobal(CConfig& config, CString& sError) {
     for (const CString& sCap : vsList) {
         m_ssServerCapBlacklist.insert(sCap);
     }
+
+    // Every scalar option below is read with a plain FindStringEntry, which
+    // leaves the member untouched when the directive is absent. Reset the
+    // same defaults used by a fresh instance before reading this config.
+    ResetGlobalOptions();
 
     CString sVal;
     if (config.FindStringEntry("pidfile", sVal)) m_sPidFile = sVal;
