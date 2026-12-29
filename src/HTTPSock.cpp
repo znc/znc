@@ -130,6 +130,12 @@ void CHTTPSock::ReadLine(const CString& sData) {
         m_bPost = true;
         m_sURI = sLine.Token(1);
         ParseURI();
+    } else if (sName.Equals("Host:")) {
+        m_sHost = sLine.Token(1);
+    } else if (sName.Equals("Origin:")) {
+        m_sOrigin = sLine.Token(1);
+    } else if (sName.Equals("Sec-Fetch-Site:")) {
+        m_sSecFetchSite = sLine.Token(1);
     } else if (sName.Equals("Cookie:")) {
         VCString vsNV;
 
@@ -676,6 +682,22 @@ const map<CString, VCString>& CHTTPSock::GetParams(bool bPost) const {
 }
 
 bool CHTTPSock::IsPost() const { return m_bPost; }
+
+bool CHTTPSock::IsCrossSiteRequest() const {
+    if (m_sSecFetchSite.Equals("cross-site")) {
+        return true;
+    }
+    if (m_sOrigin.empty()) {
+        return false;
+    }
+    // Origin is scheme://authority, or "null" for an opaque origin.
+    CString sAuthority = m_sOrigin.Token(1, true, "://");
+    if (sAuthority.empty()) {
+        sAuthority = m_sOrigin;
+    }
+    sAuthority = sAuthority.Token(0, false, "/");
+    return !sAuthority.Equals(m_sHost);
+}
 
 bool CHTTPSock::PrintNotFound() {
     return PrintErrorPage(404, "Not Found",

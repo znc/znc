@@ -336,3 +336,39 @@ TEST_F(HTTPSockHeadersTest, HeadErrorPageHasNoBody) {
     EXPECT_EQ(sock.m_vsLines.front(), "HTTP/1.1 404 Not Found\r\n");
     EXPECT_EQ(sock.m_vsLines.back(), "\r\n");
 }
+
+// Browsers attach cached Basic credentials to cross-site form posts, so
+// the CSRF exemption for Basic auth must not apply to requests that
+// browser headers mark as cross-site. Script requests send neither
+// header and stay exempt.
+TEST_F(HTTPSockHeadersTest, CrossSiteRequestDetection) {
+    {
+        CCapturingHTTPSock sock;
+        sock.ReadLine("POST /mods/global/webadmin/deluser HTTP/1.1\r\n");
+        sock.ReadLine("Host: znc.example:6697\r\n");
+        sock.ReadLine("Origin: https://evil.example\r\n");
+        EXPECT_TRUE(sock.IsCrossSiteRequest());
+    }
+    {
+        CCapturingHTTPSock sock;
+        sock.ReadLine("POST /mods/global/webadmin/deluser HTTP/1.1\r\n");
+        sock.ReadLine("Host: znc.example:6697\r\n");
+        sock.ReadLine("Sec-Fetch-Site: cross-site\r\n");
+        EXPECT_TRUE(sock.IsCrossSiteRequest());
+    }
+    {
+        CCapturingHTTPSock sock;
+        sock.ReadLine("POST /mods/global/webadmin/deluser HTTP/1.1\r\n");
+        sock.ReadLine("Host: znc.example:6697\r\n");
+        sock.ReadLine("Origin: https://znc.example:6697\r\n");
+        sock.ReadLine("Sec-Fetch-Site: same-origin\r\n");
+        EXPECT_FALSE(sock.IsCrossSiteRequest());
+    }
+    {
+        // Automation: no Origin, no Sec-Fetch-Site.
+        CCapturingHTTPSock sock;
+        sock.ReadLine("POST /mods/global/webadmin/deluser HTTP/1.1\r\n");
+        sock.ReadLine("Host: znc.example:6697\r\n");
+        EXPECT_FALSE(sock.IsCrossSiteRequest());
+    }
+}
