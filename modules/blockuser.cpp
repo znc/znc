@@ -71,6 +71,17 @@ class CBlockUser : public CModule {
         return CONTINUE;
     }
 
+    // Auth modules can accept a login before OnLoginAttempt() gets here, and
+    // SASL EXTERNAL doesn't call it at all.
+    EModRet OnLoginVerified(CUser& User, CString& sErrorRet) override {
+        if (IsBlocked(User.GetUsername())) {
+            sErrorRet = MESSAGE;
+            return HALT;
+        }
+
+        return CONTINUE;
+    }
+
     void OnModCommand(const CString& sCommand) override {
         if (!GetUser()->IsAdmin()) {
             PutModule(t_s("Access denied"));
@@ -195,6 +206,9 @@ class CBlockUser : public CModule {
             (*it)->PutStatusNotice(MESSAGE);
             (*it)->Close(Csock::CLT_AFTERWRITE);
         }
+
+        // Log out of the web interface
+        CWebSock::FinishUserSessions(*pUser);
 
         // Disconnect all networks from irc
         vector<CIRCNetwork*> vNetworks = pUser->GetNetworks();
