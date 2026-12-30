@@ -679,7 +679,12 @@ CWebSock::EPageReqResult CWebSock::OnPageRequestInternal(const CString& sURI,
     // 1. they obviously know the password,
     // 2. it's easier to automate some tasks e.g. user creation, without need to
     //    care about cookies and CSRF
-    if (IsPost() && !m_bBasicAuth && !sURI.StartsWith("/mods/") &&
+    // Unlike the SameSite=Strict session cookie, cached basic credentials are
+    // replayed by the browser on a POST from any other site, so that exemption
+    // only holds while the request isn't labelled as cross-site. The clients
+    // the exemption is there for don't send Sec-Fetch-Site at all.
+    const bool bScriptedBasicAuth = m_bBasicAuth && !IsCrossSiteRequest();
+    if (IsPost() && !bScriptedBasicAuth && !sURI.StartsWith("/mods/") &&
         !ValidateCSRFCheck(sURI)) {
         DEBUG("Expected _CSRF_Check: " << GetCSRFCheck());
         DEBUG("Actual _CSRF_Check:   " << GetParam("_CSRF_Check"));
@@ -829,7 +834,7 @@ CWebSock::EPageReqResult CWebSock::OnPageRequestInternal(const CString& sURI,
 
         // Pass CSRF check to module.
         // Note that the normal CSRF checks are not applied to /mods/ URLs.
-        if (IsPost() && !m_bBasicAuth &&
+        if (IsPost() && !bScriptedBasicAuth &&
             !pModule->ValidateWebRequestCSRFCheck(*this, m_sPage)) {
             DEBUG("Expected _CSRF_Check: " << GetCSRFCheck());
             DEBUG("Actual _CSRF_Check:   " << GetParam("_CSRF_Check"));

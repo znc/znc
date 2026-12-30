@@ -290,6 +290,31 @@ TEST_F(HTTPSockHeadersTest, ForwardedForEntryIsBounded) {
     EXPECT_EQ(sock.GetCloseType(), Csock::CLT_AFTERWRITE);
 }
 
+// A browser replays cached HTTP basic credentials on a cross-site POST even
+// though SameSite=Strict keeps the session cookie at home, so the web UI has
+// to tell such a request apart before it waives the CSRF token for basic
+// auth.
+TEST_F(HTTPSockHeadersTest, FetchSiteMarksCrossSiteRequests) {
+    for (const CString& sSite : {CString("cross-site"), CString("same-site"),
+                                 CString("none")}) {
+        CCapturingHTTPSock sock;
+        sock.ReadLine("POST / HTTP/1.1\r\n");
+        sock.ReadLine("Sec-Fetch-Site: " + sSite + "\r\n");
+        EXPECT_TRUE(sock.IsCrossSiteRequest()) << "for " << sSite;
+    }
+
+    CCapturingHTTPSock same;
+    same.ReadLine("POST / HTTP/1.1\r\n");
+    same.ReadLine("Sec-Fetch-Site: same-origin\r\n");
+    EXPECT_FALSE(same.IsCrossSiteRequest());
+
+    // Clients which don't label their requests at all, which is what the
+    // basic-auth exemption exists for, stay exempt.
+    CCapturingHTTPSock unlabelled;
+    unlabelled.ReadLine("POST / HTTP/1.1\r\n");
+    EXPECT_FALSE(unlabelled.IsCrossSiteRequest());
+}
+
 namespace {
 
 // Answers every request with a fixed page, so tests can tell whether the

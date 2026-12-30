@@ -60,6 +60,7 @@ CHTTPSock::CHTTPSock(CModule* pMod, const CString& sURIPrefix,
       m_msHeaders(),
       m_bHTTP10Client(false),
       m_sIfNoneMatch(""),
+      m_sFetchSite(""),
       m_bAcceptGzip(false),
       m_msRequestCookies(),
       m_msResponseCookies(),
@@ -149,6 +150,11 @@ void CHTTPSock::ReadLine(const CString& sData) {
         // Postpone authorization attempt until end of headers, because cookies
         // should be read before that, otherwise session id will be overwritten
         // in GetSession()
+    } else if (sName.Equals("Sec-Fetch-Site:")) {
+        // Browsers label where they issued the request from; needed because
+        // cached credentials travel with a cross-site request even when the
+        // session cookie doesn't.
+        m_sFetchSite = sLine.Token(1);
     } else if (sName.Equals("Content-Length:")) {
         m_uPostLen = sLine.Token(1).ToULong();
         if (m_uPostLen > MAX_POST_SIZE)
@@ -676,6 +682,10 @@ const map<CString, VCString>& CHTTPSock::GetParams(bool bPost) const {
 }
 
 bool CHTTPSock::IsPost() const { return m_bPost; }
+
+bool CHTTPSock::IsCrossSiteRequest() const {
+    return !m_sFetchSite.empty() && !m_sFetchSite.Equals("same-origin");
+}
 
 bool CHTTPSock::PrintNotFound() {
     return PrintErrorPage(404, "Not Found",

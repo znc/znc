@@ -101,6 +101,10 @@ class CHTTPSock : public CSocket {
     const CString& GetURI() const;
     const CString& GetURIPrefix() const;
     bool IsPost() const;
+    /** Returns whether a browser told us it issued this request from another
+     * site, via the Sec-Fetch-Site header. Clients which don't label their
+     * requests at all are not reported as cross-site. */
+    bool IsCrossSiteRequest() const;
     // !Getters
 
     // Parameter access
@@ -168,6 +172,7 @@ class CHTTPSock : public CSocket {
     CString m_sCSPNonce;
     bool m_bHTTP10Client;
     CString m_sIfNoneMatch;
+    CString m_sFetchSite;
     bool m_bAcceptGzip;
     MCString m_msRequestCookies;
     MCString m_msResponseCookies;
