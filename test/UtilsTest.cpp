@@ -263,6 +263,18 @@ TEST(UtilsTest, ParseServerTime) {
     tzset();
 }
 
+TEST(UtilsTest, ParseServerTimeNonAscii) {
+    // The tag comes from the network, before login too. On systems where the
+    // ctype functions check their argument, a negative char aborts ZNC.
+    timeval tv = CUtils::ParseServerTime("\xC3\xA9");
+    EXPECT_EQ(tv.tv_sec, 0);
+    EXPECT_EQ(tv.tv_usec, 0);
+
+    tv = CUtils::ParseServerTime("2011-10-19T16:40:51.620Z\xC3\xA9");
+    EXPECT_EQ(tv.tv_sec, 0);
+    EXPECT_EQ(tv.tv_usec, 0);
+}
+
 TEST(UtilsTest, ParseServerTimeOutOfRange) {
     // Years past 5 digits trigger int64 overflow inside cctz' microseconds
     // conversion (`seconds * 1_000_000`). Reject up front (#2008).
