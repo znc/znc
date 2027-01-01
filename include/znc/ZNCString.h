@@ -416,21 +416,29 @@ class CString : public std::string {
 
     /** @return True if this string is not "false". */
     bool ToBool() const;
-    /** @return The numerical value of this string similar to atoi(). */
+    /** @return The numerical value of this string similar to atoi(), but clamped
+     *  to the range of the type. */
     short ToShort() const;
-    /** @return The numerical value of this string similar to atoi(). */
+    /** @return The numerical value of this string similar to atoi(), but clamped
+     *  to the range of the type. */
     unsigned short ToUShort() const;
-    /** @return The numerical value of this string similar to atoi(). */
+    /** @return The numerical value of this string similar to atoi(), but clamped
+     *  to the range of the type. */
     int ToInt() const;
-    /** @return The numerical value of this string similar to atoi(). */
+    /** @return The numerical value of this string similar to atoi(), but clamped
+     *  to the range of the type. */
     long ToLong() const;
-    /** @return The numerical value of this string similar to atoi(). */
+    /** @return The numerical value of this string similar to atoi(), but clamped
+     *  to the range of the type. */
     unsigned int ToUInt() const;
-    /** @return The numerical value of this string similar to atoi(). */
+    /** @return The numerical value of this string similar to atoi(), but clamped
+     *  to the range of the type. */
     unsigned long ToULong() const;
-    /** @return The numerical value of this string similar to atoi(). */
+    /** @return The numerical value of this string similar to atoi(), but clamped
+     *  to the range of the type. */
     unsigned long long ToULongLong() const;
-    /** @return The numerical value of this string similar to atoi(). */
+    /** @return The numerical value of this string similar to atoi(), but clamped
+     *  to the range of the type. */
     long long ToLongLong() const;
     /** @return The numerical value of this string similar to atoi(). */
     double ToDouble() const;

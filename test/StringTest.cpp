@@ -18,6 +18,8 @@
 #include <gtest/gtest.h>
 #include <znc/ZNCString.h>
 
+#include <limits>
+
 using ::testing::ElementsAre;
 using ::testing::IsEmpty;
 
@@ -73,6 +75,71 @@ TEST_F(EscapeTest, Test) {
 TEST(StringTest, Bool) {
     EXPECT_TRUE(CString(true).ToBool());
     EXPECT_FALSE(CString(false).ToBool());
+}
+
+TEST(StringTest, ToNumber) {
+    EXPECT_EQ(CString("123").ToShort(), 123);
+    EXPECT_EQ(CString("123").ToUShort(), 123);
+    EXPECT_EQ(CString("123").ToInt(), 123);
+    EXPECT_EQ(CString("123").ToUInt(), 123u);
+    EXPECT_EQ(CString("123").ToLong(), 123);
+    EXPECT_EQ(CString("123").ToULong(), 123u);
+    EXPECT_EQ(CString("123").ToLongLong(), 123);
+    EXPECT_EQ(CString("123").ToULongLong(), 123u);
+
+    EXPECT_EQ(CString("-123").ToShort(), -123);
+    EXPECT_EQ(CString("-123").ToInt(), -123);
+    EXPECT_EQ(CString("-123").ToLong(), -123);
+    EXPECT_EQ(CString("-123").ToLongLong(), -123);
+
+    // Same leniency as atoi()
+    EXPECT_EQ(CString("").ToUInt(), 0u);
+    EXPECT_EQ(CString("abc").ToUInt(), 0u);
+    EXPECT_EQ(CString(" +42abc").ToUInt(), 42u);
+    EXPECT_EQ(CString(" -42abc").ToInt(), -42);
+}
+
+// The limits themselves are converted exactly, and what is outside of them
+// becomes the nearest limit.
+template <typename T>
+static void TestToNumberLimits(T (CString::*pTo)() const) {
+    const CString sMin(std::numeric_limits<T>::min());
+    const CString sMax(std::numeric_limits<T>::max());
+
+    EXPECT_EQ((sMin.*pTo)(), std::numeric_limits<T>::min());
+    EXPECT_EQ((sMax.*pTo)(), std::numeric_limits<T>::max());
+
+    // Out of range of T, and out of range of every type
+    for (CString sDigits : {sMax + "0", std::string(50, '9')}) {
+        EXPECT_EQ((sDigits.*pTo)(), std::numeric_limits<T>::max()) << sDigits;
+        const CString sNegative = "-" + sDigits;
+        EXPECT_EQ((sNegative.*pTo)(), std::numeric_limits<T>::min())
+            << sNegative;
+    }
+}
+
+TEST(StringTest, ToNumberLimits) {
+    TestToNumberLimits(&CString::ToShort);
+    TestToNumberLimits(&CString::ToUShort);
+    TestToNumberLimits(&CString::ToInt);
+    TestToNumberLimits(&CString::ToUInt);
+    TestToNumberLimits(&CString::ToLong);
+    TestToNumberLimits(&CString::ToULong);
+    TestToNumberLimits(&CString::ToLongLong);
+    TestToNumberLimits(&CString::ToULongLong);
+
+    // Just above the limit used to wrap around to a small number
+    EXPECT_EQ(CString("65537").ToUShort(), 65535);
+    EXPECT_EQ(CString("4294967297").ToUInt(), 4294967295u);
+}
+
+TEST(StringTest, ToNumberNegativeToUnsigned) {
+    for (CString s : {"-1", " -1", "-65535", "-4294967295"}) {
+        EXPECT_EQ(s.ToUShort(), 0) << s;
+        EXPECT_EQ(s.ToUInt(), 0u) << s;
+        EXPECT_EQ(s.ToULong(), 0u) << s;
+        EXPECT_EQ(s.ToULongLong(), 0u) << s;
+    }
 }
 
 #define CS(s) (CString((s), sizeof(s) - 1))
