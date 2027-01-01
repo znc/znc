@@ -19,6 +19,8 @@
 #include <znc/Utils.h>
 #include <znc/MD5.h>
 #include <znc/SHA256.h>
+#include <algorithm>
+#include <limits>
 #include <random>
 #include <sstream>
 
@@ -1306,26 +1308,38 @@ bool CString::ToBool() const {
             !sTrimmed.Equals("n"));
 }
 
-short CString::ToShort() const {
-    return (short int)strtol(this->c_str(), (char**)nullptr, 10);
+// strtoll() and strtoull() already return the nearest limit of (unsigned) long
+// long if the number is too big for it. Do the same for the narrower types,
+// instead of silently dropping the upper bits.
+template <typename T>
+static T ToSigned(const CString& s) {
+    return std::clamp<long long>(strtoll(s.c_str(), nullptr, 10),
+                                 std::numeric_limits<T>::min(),
+                                 std::numeric_limits<T>::max());
 }
+
+template <typename T>
+static T ToUnsigned(const CString& s) {
+    // strtoull() accepts a minus sign, and would turn "-1" into the maximum.
+    if (strtoll(s.c_str(), nullptr, 10) < 0) return 0;
+    return std::min<unsigned long long>(strtoull(s.c_str(), nullptr, 10),
+                                        std::numeric_limits<T>::max());
+}
+
+short CString::ToShort() const { return ToSigned<short>(*this); }
 unsigned short CString::ToUShort() const {
-    return (unsigned short int)strtoul(this->c_str(), (char**)nullptr, 10);
+    return ToUnsigned<unsigned short>(*this);
 }
-unsigned int CString::ToUInt() const {
-    return (unsigned int)strtoul(this->c_str(), (char**)nullptr, 10);
+unsigned int CString::ToUInt() const { return ToUnsigned<unsigned int>(*this); }
+int CString::ToInt() const { return ToSigned<int>(*this); }
+long CString::ToLong() const { return ToSigned<long>(*this); }
+unsigned long CString::ToULong() const {
+    return ToUnsigned<unsigned long>(*this);
 }
-int CString::ToInt() const {
-    return (int)strtol(this->c_str(), (char**)nullptr, 10);
-}
-long CString::ToLong() const {
-    return strtol(this->c_str(), (char**)nullptr, 10);
-}
-unsigned long CString::ToULong() const { return strtoul(c_str(), nullptr, 10); }
 unsigned long long CString::ToULongLong() const {
-    return strtoull(c_str(), nullptr, 10);
+    return ToUnsigned<unsigned long long>(*this);
 }
-long long CString::ToLongLong() const { return strtoll(c_str(), nullptr, 10); }
+long long CString::ToLongLong() const { return ToSigned<long long>(*this); }
 double CString::ToDouble() const { return strtod(c_str(), nullptr); }
 
 bool CString::Trim(const CString& s) {
