@@ -288,6 +288,21 @@ TEST(UtilsTest, ParseServerTimeOutOfRange) {
     EXPECT_EQ(CUtils::FormatServerTime(tv), "2011-10-19T16:40:51.620Z");
 }
 
+TEST(UtilsTest, ServerTimeFarFromEpoch) {
+    // system_clock::duration is nanoseconds on glibc and spans only
+    // 1677-09-21 to 2262-04-11, so scaling a time_point up to it wrapped
+    // anything further out and these round trips landed in the past.
+    const VCString vsTimes = {"2300-01-01T00:00:00.000Z",
+                              "9999-12-31T23:59:59.999Z",
+                              "99999-12-31T23:59:59.999Z"};
+    for (const CString& sTime : vsTimes) {
+        timeval tv = CUtils::ParseServerTime(sTime);
+        EXPECT_EQ(CUtils::FormatServerTime(tv), sTime);
+        EXPECT_EQ(CUtils::FormatTime(tv, "%Y-%m-%dT%H:%M:%SZ", "UTC"),
+                  sTime.Token(0, false, ".") + "Z");
+    }
+}
+
 class TimeTest : public testing::TestWithParam<
                      std::tuple<timeval, CString, CString, CString>> {};
 
