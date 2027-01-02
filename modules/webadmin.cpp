@@ -1227,18 +1227,25 @@ class CWebAdminMod : public CModule {
             }
         }
 
-        const CModules& vCurMods = pNetwork->GetModules();
-        set<CString> ssUnloadMods;
+        // Unloading is gated the same way as loading above: a user with
+        // DenyLoadMod must not be able to remove network modules here.
+        // Their module checkboxes are disabled in the form, so a plain
+        // submit sends no loadmod parameters at all and would otherwise
+        // unload every network module.
+        if (spSession->IsAdmin() || !pUser->DenyLoadMod()) {
+            const CModules& vCurMods = pNetwork->GetModules();
+            set<CString> ssUnloadMods;
 
-        for (const CModule* pCurMod : vCurMods) {
-            if (ssArgs.find(pCurMod->GetModName()) == ssArgs.end() &&
-                pCurMod->GetModName() != GetModName()) {
-                ssUnloadMods.insert(pCurMod->GetModName());
+            for (const CModule* pCurMod : vCurMods) {
+                if (ssArgs.find(pCurMod->GetModName()) == ssArgs.end() &&
+                    pCurMod->GetModName() != GetModName()) {
+                    ssUnloadMods.insert(pCurMod->GetModName());
+                }
             }
-        }
 
-        for (const CString& sMod : ssUnloadMods) {
-            pNetwork->GetModules().UnloadModule(sMod);
+            for (const CString& sMod : ssUnloadMods) {
+                pNetwork->GetModules().UnloadModule(sMod);
+            }
         }
 
         CTemplate TmplMod;
