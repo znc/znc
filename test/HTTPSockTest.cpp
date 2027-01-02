@@ -371,4 +371,12 @@ TEST_F(HTTPSockHeadersTest, CrossSiteRequestDetection) {
         sock.ReadLine("Host: znc.example:6697\r\n");
         EXPECT_FALSE(sock.IsCrossSiteRequest());
     }
+    {
+        // Opaque origin: no scheme/authority to compare with Host.
+        CCapturingHTTPSock sock;
+        sock.ReadLine("POST /mods/global/webadmin/deluser HTTP/1.1\r\n");
+        sock.ReadLine("Host: znc.example:6697\r\n");
+        sock.ReadLine("Origin: null\r\n");
+        EXPECT_TRUE(sock.IsCrossSiteRequest());
+    }
 }
