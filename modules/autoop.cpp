@@ -225,6 +225,20 @@ class CAutoOpMod : public CModule {
             m_msQueue[sNewNick.AsLower()] = it->second;
             m_msQueue.erase(it);
         }
+
+        // The new nick may match a user which the old one didn't match
+        CNick NewNick(OldNick);
+        NewNick.SetNick(sNewNick);
+
+        for (CChan* pChan : vChans) {
+            const CNick* pNick = pChan->FindNick(sNewNick);
+
+            if (pChan->HasPerm(CChan::Op) && pNick &&
+                !pNick->HasPerm(CChan::Op) &&
+                !FindUserByHost(OldNick.GetHostMask(), pChan->GetName())) {
+                CheckAutoOp(NewNick, *pChan);
+            }
+        }
     }
 
     EModRet OnPrivNotice(CNick& Nick, CString& sMessage) override {

@@ -183,6 +183,23 @@ class CAutoVoiceMod : public CModule {
         }
     }
 
+    void OnNick(const CNick& OldNick, const CString& sNewNick,
+                const std::vector<CChan*>& vChans) override {
+        // The new nick may match a user which the old one didn't match
+        CNick NewNick(OldNick);
+        NewNick.SetNick(sNewNick);
+
+        for (CChan* pChan : vChans) {
+            const CNick* pNick = pChan->FindNick(sNewNick);
+
+            if ((pChan->HasPerm(CChan::Op) || pChan->HasPerm(CChan::HalfOp)) &&
+                pNick && !pNick->HasPerm(CChan::Voice) &&
+                !FindUserByHost(OldNick.GetHostMask(), pChan->GetName())) {
+                CheckAutoVoice(NewNick, *pChan);
+            }
+        }
+    }
+
     void OnOp2(const CNick* pOpNick, const CNick& Nick, CChan& Channel,
                bool bNoChange) override {
         if (Nick.NickEquals(GetNetwork()->GetNick())) {
