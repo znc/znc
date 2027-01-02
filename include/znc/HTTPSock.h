@@ -101,6 +101,11 @@ class CHTTPSock : public CSocket {
     const CString& GetURI() const;
     const CString& GetURIPrefix() const;
     bool IsPost() const;
+    /** True when browser-supplied headers show this request was
+     * initiated from another site (Sec-Fetch-Site: cross-site, or an
+     * Origin whose authority differs from Host). Requests without
+     * those headers, e.g. from scripts, are not cross-site. */
+    bool IsCrossSiteRequest() const;
     // !Getters
 
     // Parameter access
@@ -160,6 +165,9 @@ class CHTTPSock : public CSocket {
     CString m_sContentType;
     CString m_sDocRoot;
     CString m_sForwardedIP;
+    CString m_sHost;
+    CString m_sOrigin;
+    CString m_sSecFetchSite;
     VCString m_vsForwardedFor;
     std::map<CString, VCString> m_msvsPOSTParams;
     std::map<CString, VCString> m_msvsGETParams;

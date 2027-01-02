@@ -679,7 +679,10 @@ CWebSock::EPageReqResult CWebSock::OnPageRequestInternal(const CString& sURI,
     // 1. they obviously know the password,
     // 2. it's easier to automate some tasks e.g. user creation, without need to
     //    care about cookies and CSRF
-    if (IsPost() && !m_bBasicAuth && !sURI.StartsWith("/mods/") &&
+    // Browsers attach cached Basic credentials to cross-site form posts
+    // too, so the exemption must not apply to cross-site requests.
+    if (IsPost() && !(m_bBasicAuth && !IsCrossSiteRequest()) &&
+        !sURI.StartsWith("/mods/") &&
         !ValidateCSRFCheck(sURI)) {
         DEBUG("Expected _CSRF_Check: " << GetCSRFCheck());
         DEBUG("Actual _CSRF_Check:   " << GetParam("_CSRF_Check"));
@@ -829,7 +832,7 @@ CWebSock::EPageReqResult CWebSock::OnPageRequestInternal(const CString& sURI,
 
         // Pass CSRF check to module.
         // Note that the normal CSRF checks are not applied to /mods/ URLs.
-        if (IsPost() && !m_bBasicAuth &&
+        if (IsPost() && !(m_bBasicAuth && !IsCrossSiteRequest()) &&
             !pModule->ValidateWebRequestCSRFCheck(*this, m_sPage)) {
             DEBUG("Expected _CSRF_Check: " << GetCSRFCheck());
             DEBUG("Actual _CSRF_Check:   " << GetParam("_CSRF_Check"));
