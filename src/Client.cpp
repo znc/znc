@@ -356,6 +356,18 @@ bool CClient::SendMotd() {
     return true;
 }
 
+// Checks which apply to every login, no matter how the user authenticated
+static bool MayLogin(CUser& User, const CString& sIP, CString& sError) {
+    if (!User.IsHostAllowed(sIP)) {
+        sError = "Your host [" + sIP + "] is not allowed";
+        return false;
+    }
+
+    bool bRefused = false;
+    GLOBALMODULECALL(OnLoginVerified(User, sError), &bRefused);
+    return !bRefused;
+}
+
 void CClient::AuthUser() {
     if (!m_bGotNick || !m_bGotUser || m_bInCap ||
         (m_sSASLUser.empty() && !m_bGotPass) || IsAttached())
@@ -368,12 +380,14 @@ void CClient::AuthUser() {
         m_spAuth = std::make_shared<CClientAuth>(this, m_sUser, m_sPass);
         CZNC::Get().AuthUser(m_spAuth);
     } else {
-        // Already logged in, but the user could have been deleted meanwhile.
+        // Already logged in, but the user could have been deleted or blocked
+        // meanwhile.
         CUser* pUser = CZNC::Get().FindUser(m_sSASLUser);
-        if (pUser) {
+        CString sError = "SASL login was valid, but user no longer exists";
+        if (pUser && MayLogin(*pUser, GetRemoteIP(), sError)) {
             AcceptLogin(*pUser);
         } else {
-            RefuseLogin("SASL login was valid, but user no longer exists");
+            RefuseLogin(sError);
         }
     }
 }
@@ -425,11 +439,11 @@ void CAuthBase::Invalidate() { m_pSock = nullptr; }
 
 void CAuthBase::AcceptLogin(CUser& User) {
     if (m_pSock) {
-        // Auth modules call this directly, so check allowed hosts here rather
-        // than only in CZNC::AuthUser()
-        CString sHost = GetRemoteIP();
-        if (!User.IsHostAllowed(sHost)) {
-            RefuseLogin("Your host [" + sHost + "] is not allowed");
+        // Auth modules call this directly, so check this here rather than only
+        // in CZNC::AuthUser()
+        CString sError;
+        if (!MayLogin(User, GetRemoteIP(), sError)) {
+            RefuseLogin(sError);
             return;
         }
         AcceptedLogin(User);
@@ -1352,8 +1366,9 @@ void CClient::RefuseSASLLogin(const CString& sReason) {
 }
 
 void CClient::AcceptSASLLogin(CUser& User) {
-    if (!User.IsHostAllowed(GetRemoteIP())) {
-        RefuseSASLLogin("Your host [" + GetRemoteIP() + "] is not allowed");
+    CString sError;
+    if (!MayLogin(User, GetRemoteIP(), sError)) {
+        RefuseSASLLogin(sError);
         return;
     }
 

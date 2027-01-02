@@ -1161,6 +1161,9 @@ void CModule::OnClientConnect(CZNCSock* pClient, const CString& sHost,
 CModule::EModRet CModule::OnLoginAttempt(std::shared_ptr<CAuthBase> Auth) {
     return CONTINUE;
 }
+CModule::EModRet CModule::OnLoginVerified(CUser& User, CString& sErrorRet) {
+    return CONTINUE;
+}
 void CModule::OnFailedLogin(const CString& sUsername,
                             const CString& sRemoteIP) {}
 CModule::EModRet CModule::OnUnknownUserRaw(CClient* pClient, CString& sLine) {
@@ -1710,6 +1713,10 @@ bool CModules::OnClientConnect(CZNCSock* pClient, const CString& sHost,
 
 bool CModules::OnLoginAttempt(std::shared_ptr<CAuthBase> Auth) {
     MODHALTCHK(OnLoginAttempt(Auth));
+}
+
+bool CModules::OnLoginVerified(CUser& User, CString& sErrorRet) {
+    MODHALTCHK(OnLoginVerified(User, sErrorRet));
 }
 
 bool CModules::OnFailedLogin(const CString& sUsername,

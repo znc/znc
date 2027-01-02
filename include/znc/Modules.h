@@ -1332,6 +1332,15 @@ class CModule {
      *  @return See CModule::EModRet.
      */
     virtual EModRet OnLoginAttempt(std::shared_ptr<CAuthBase> Auth);
+    /** Called when the credentials of a user were accepted, no matter which
+     *  module or mechanism checked them, but before the login succeeds. It can
+     *  be called more than once for the same login.
+     *  @param User The user that is about to be logged in.
+     *  @param sErrorRet A message that is sent to the client if you refuse the
+     *                   login.
+     *  @return See CModule::EModRet. HALT refuses the login.
+     */
+    virtual EModRet OnLoginVerified(CUser& User, CString& sErrorRet);
     /** Called after a client login was rejected.
      *  @param sUsername The username that tried to log in.
      *  @param sRemoteIP The IP address from which the client tried to login.
@@ -1741,6 +1750,7 @@ class CModules : public std::vector<CModule*>, private CCoreTranslationMixin {
     bool OnClientConnect(CZNCSock* pSock, const CString& sHost,
                          unsigned short uPort);
     bool OnLoginAttempt(std::shared_ptr<CAuthBase> Auth);
+    bool OnLoginVerified(CUser& User, CString& sErrorRet);
     bool OnFailedLogin(const CString& sUsername, const CString& sRemoteIP);
     bool OnUnknownUserRaw(CClient* pClient, CString& sLine);
     bool OnUnknownUserRawMessage(CMessage& Message);

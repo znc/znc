@@ -947,6 +947,160 @@ TEST_F(ZNCTest, SaslAuthExternal) {
         ":irc.znc.in 904 nick :SASL authentication failed");
 }
 
+TEST_F(ZNCTest, SaslAuthExternalBlockUser) {
+#ifndef HAVE_LIBSSL
+    GTEST_SKIP() << "SSL is disabled";
+#endif
+
+    QFile conf(m_dir.path() + "/configs/znc.conf");
+    ASSERT_TRUE(conf.open(QIODevice::Append | QIODevice::Text));
+    QTextStream(&conf) << R"(
+        <User foo>
+            Pass = plain#hunter2
+        </User>
+    )";
+    conf.close();
+
+    int port = PickPortNumber();
+
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+    client.Write(QStringLiteral("znc addport +%1 all all").arg(port).toUtf8());
+    client.ReadUntil(":Port added");
+    client.Write("znc loadmod blockuser");
+    client.ReadUntil("Loaded");
+    client.Write("znc loadmod certauth");
+    client.ReadUntil("Loaded");
+
+    QSslSocket sock;
+    sock.setLocalCertificate(m_dir.path() + "/znc.pem");
+    sock.setPrivateKey(m_dir.path() + "/znc.pem");
+    sock.setPeerVerifyMode(QSslSocket::VerifyNone);
+
+    auto Connect = [&] {
+        sock.connectToHostEncrypted("127.0.0.1", port);
+        ASSERT_TRUE(sock.waitForConnected())
+            << sock.errorString().toStdString();
+        ASSERT_TRUE(sock.waitForEncrypted())
+            << sock.errorString().toStdString();
+    };
+
+    Connect();
+    auto client2 = WrapIO(&sock);
+    client2.Write("PASS foo:hunter2");
+    client2.Write("NICK foo");
+    client2.Write("USER foo x x :x");
+    client2.Write("privmsg *certauth add");
+    client2.ReadUntil("added");
+
+    auto Authenticate = [&] {
+        client2.Close();
+        ASSERT_TRUE(sock.state() == QAbstractSocket::UnconnectedState ||
+                    sock.waitForDisconnected())
+            << sock.errorString().toStdString();
+        Connect();
+        client2.Write("CAP REQ sasl");
+        client2.Write("NICK foo");
+        client2.Write("USER u x x :x");
+        client2.ReadUntil("ACK :sasl");
+        client2.Write("AUTHENTICATE EXTERNAL");
+        client2.ReadUntil("AUTHENTICATE +");
+        client2.Write("AUTHENTICATE +");
+    };
+
+    Authenticate();
+    client2.ReadUntil(":irc.znc.in 903 foo :SASL authentication successful");
+
+    client.Write("privmsg *blockuser :block foo");
+    client.ReadUntil("Blocked foo");
+    // Authenticated before the block, but not logged in yet
+    client2.Write("CAP END");
+    client2.ReadUntil(":irc.znc.in 464 foo :Your account has been disabled.");
+    Authenticate();
+    client2.ReadUntil(":irc.znc.in 904 foo :Your account has been disabled.");
+
+    client.Write("privmsg *blockuser :unblock foo");
+    client.ReadUntil("Unblocked foo");
+    Authenticate();
+    client2.ReadUntil(":irc.znc.in 903 foo :SASL authentication successful");
+}
+
+TEST_F(ZNCTest, ImapAuthBlockUser) {
+    QTcpServer imap;
+    ASSERT_TRUE(imap.listen(QHostAddress::LocalHost))
+        << imap.errorString().toStdString();
+    QFile conf(m_dir.path() + "/configs/znc.conf");
+    ASSERT_TRUE(conf.open(QIODevice::Append | QIODevice::Text));
+    // Pass is never checked here, imapauth asks the IMAP server instead
+    QTextStream(&conf) << R"(
+        <User foo>
+            Pass = plain#unused
+        </User>
+    )";
+    conf.close();
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+    // imapauth is loaded first, so blockuser doesn't see the login attempt
+    client.Write(QStringLiteral("znc loadmod imapauth 127.0.0.1 %1")
+                     .arg(imap.serverPort())
+                     .toUtf8());
+    client.ReadUntil("Loaded");
+    client.Write("znc loadmod blockuser");
+    client.ReadUntil("Loaded");
+    client.Write("privmsg *blockuser :block foo");
+    client.ReadUntil("Blocked foo");
+
+    auto client2 = ConnectClient();
+    client2.Write("PASS foo:hunter2");
+    client2.Write("NICK foo");
+    client2.Write("USER foo x x :x");
+
+    ASSERT_TRUE(imap.waitForNewConnection(30000 /* msec */));
+    auto imapsock = WrapIO(imap.nextPendingConnection());
+    imapsock.Write("* OK IMAP4rev1 Service Ready");
+    imapsock.ReadUntil("AUTH LOGIN \"foo\" \"hunter2\"");
+    imapsock.Write("AUTH OK");
+
+    client2.ReadUntil(":irc.znc.in 464 foo :Your account has been disabled.");
+}
+
+TEST_F(ZNCTest, BlockUserWebSession) {
+    QFile conf(m_dir.path() + "/configs/znc.conf");
+    ASSERT_TRUE(conf.open(QIODevice::Append | QIODevice::Text));
+    QTextStream(&conf) << R"(
+        <User foo>
+            Pass = plain#hunter2
+        </User>
+    )";
+    conf.close();
+    auto znc = Run();
+    auto ircd = ConnectIRCd();
+    auto client = LoginClient();
+    int port = PickPortNumber();
+    client.Write(QStringLiteral("znc addport %1 all all").arg(port).toUtf8());
+    client.ReadUntil(":Port added");
+    client.Write("znc loadmod blockuser");
+    client.ReadUntil("Loaded");
+
+    auto url = [&](QString sPath) {
+        return QNetworkRequest(
+            QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(port).arg(sPath)));
+    };
+    // The session cookie is kept between the requests
+    HttpGet(url("/"));
+    HttpPost(url("/login"),
+             {{"submitted", "1"}, {"user", "foo"}, {"pass", "hunter2"}});
+    EXPECT_THAT(HttpGet(url("/"))->readAll().toStdString(),
+                HasSubstr("Logged in as"));
+
+    client.Write("privmsg *blockuser :block foo");
+    client.ReadUntil("Blocked foo");
+    EXPECT_THAT(HttpGet(url("/"))->readAll().toStdString(),
+                Not(HasSubstr("Logged in as")));
+}
+
 TEST_F(ZNCTest, SaslAuthExternalSharedKey) {
 #ifndef HAVE_LIBSSL
     GTEST_SKIP() << "SSL is disabled";
